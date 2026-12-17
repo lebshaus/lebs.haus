@@ -1,0 +1,3 @@
+# life.sand: link previews and crawlers are welcome
+User-agent: *
+Allow: /

@@ -1,0 +1,22 @@
+// the site: static app in ./public, server code in ./src/worker.js
+{
+  "name": "garage",
+  "main": "src/worker.js",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_date": "2025-09-01",
+  // ML-KEM in Web Crypto (sealed backups, src/server/21-backup.js)
+  "compatibility_flags": ["webcrypto_modern_algorithms"],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // the pages go through the worker first, so each one leaves with its content-security-policy and its scripts' nonce (harden() in the worker).
+    // pictures, fonts, sw.js and the rest are still served straight from here (no worker request spent on them); their headers come from public/_headers
+    "run_worker_first": ["/", "/index.html", "/privacy", "/privacy.html", "/terms", "/terms.html"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "garage", "database_id": "PUT-YOUR-D1-DATABASE-ID-HERE" }
+  ],
+  // the nightly job, 09:17 utc: what is past its time is cleared out (old rate-limit marks, sign-ins, links, views), then, with a backups bucket (the readme's "nightly backups"), a copy of the database is saved into it
+  "triggers": { "crons": ["17 9 * * *"] }
+}
