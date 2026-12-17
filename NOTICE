@@ -1,0 +1,23 @@
+notices
+
+the code in this repository is under the mit license (`LICENSE`). these parts came from other people, or are not covered by it.
+
+inter (`public/fonts/inter.woff2`)
+copyright 2016 the inter project authors (https://github.com/rsms/inter), under the sil open font license 1.1. the license is in `public/fonts/LICENSE.txt`.
+
+paint names and colors (`app/js/14-colors.js` and the lists beside it, `app/js/14m-make-paints.js`)
+the names and paint codes are the car makers' own, and belong to them. the hex values are how each color looks on a screen, not the makers' specifications: most were read from the makers' own swatches, configurators and brochures. the hexes of porsche's colors in the main list are this project's own picks, most made by eye from photos of real cars. the list of their names was put together with the help of the public paint chips page of the color wiki at rennbow.org (https://www.rennbow.org/paint-chips), and many of those photos are in its gallery: thanks to the people who keep it. if you keep that wiki and want something here changed or credited another way, write to the address at the bottom.
+
+engine and transmission examples (`public/specs/*.json`)
+each model year's engine and gearbox in a few words, shown in grey as examples while a vehicle is being added. they were written for this project from public pages, mainly wikipedia's pages on each model (https://www.wikipedia.org), with thanks to the people who write them. they are not the makers' specifications, and some will be wrong.
+
+plates (`public/plates/`, the plate drawings in `app/js/10-plates.js` and `app/css/styles.css`)
+simplified drawings that look like the real plates, made for this project: the drawings themselves are under the mit license, with the code. they are not official, and no state, province, territory or agency that issues plates has any part in this project. their real designs and names belong to them. the plain plates' colors were measured on each state's own sample picture of the plate.
+
+makes, models and other marks
+makes, models, trims and paint names may be trademarks of their owners. they are used here only to name the vehicle or color a person is describing. nobody who owns one has any part in this project, or endorses it.
+
+the lebs.haus name, house logo and wordmark
+not covered by the mit license. the logo's house is drawn only when `house` is `true` in `site.json`, and a copy you run should go by its own name, not lebs.haus's. the plain squares in `public/` (`favicon-*.png`, `icon-*.png`) are placeholders: put your own icons there.
+
+questions about any of this: hello@lebs.haus

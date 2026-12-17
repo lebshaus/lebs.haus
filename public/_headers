@@ -1,0 +1,11 @@
+# headers for the files cloudflare serves straight from here (pictures, fonts, sw.js, the manifest).
+# the pages and the api get theirs, and the content-security-policy, from harden() in src/worker.js
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Strict-Transport-Security: max-age=31536000
+
+# the app's script and styles: a file's name is its contents' hash (tools/build.js), so a browser may keep it for good
+/built/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,0 +1,3 @@
+# {{name}}: link previews and crawlers are welcome
+User-agent: *
+Allow: /

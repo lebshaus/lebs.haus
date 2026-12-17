@@ -1,0 +1,15 @@
+.wrangler/
+.dev.vars
+*.log
+.env
+.env.*
+node_modules/
+*.pem
+*.json.gz
+*.json.gz.enc
+.DS_Store
+Thumbs.db
+encryption-key-*.txt
+backup-key-*.txt
+*-key-check-*.enc
+.test-wrangler-*.jsonc
