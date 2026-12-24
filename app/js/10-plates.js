@@ -30,7 +30,7 @@ function fitPlates(root){
     if (!sh && !pc) {
       // a number's ink may reach as near the plate's sides as the top line's ink does (the plate's top padding: the registration plate's month and year sticker sit that far in),
       // measured on the letters' ink, not their boxes. too wide for that: its spaces close up first, to as little as 40% of a space each, and only then is the whole number made smaller
-      const pl = b.parentElement, pad = parseFloat(getComputedStyle(pl).paddingTop) || 0, t = b.textContent.trim();
+      const pl = b.parentElement, pcs = getComputedStyle(pl), pad = parseFloat(pcs.getPropertyValue('--side')) || parseFloat(pcs.paddingTop) || 0, t = b.textContent.trim();   // (--side: a plate whose top padding isn't the top line's inset says the inset itself. florida's padding also holds its pinned name's line, which took 7px a side from its number's room)
       const rg = document.createRange(); rg.selectNodeContents(b); const bw = rg.getBoundingClientRect().width;
       let inkW = bw; try { const cv = fitPlates.cv || (fitPlates.cv = document.createElement('canvas').getContext('2d')); cv.font = `${cs.fontWeight} 400px ${cs.fontFamily}`; const q = parseFloat(cs.fontSize) / 400;
         const a = cv.measureText(t[0] || ' '), z = cv.measureText(t.slice(-1) || ' '); inkW = bw + a.actualBoundingBoxLeft * q - (z.width - z.actualBoundingBoxRight) * q;
@@ -124,8 +124,14 @@ function fitPlates(root){
     // the registration plate's year sticker sits on the name's baseline (its bottom edge level with CALIFORNIA's letters' bottom) instead of centered on them. the white to its right
     // is then made the white above it (both measured from the plate's inside edge), which is the distance the sticker went up in the corner it was in; the month goes as far from its edge
     const foot = el => { const pr = document.createElement('span'); pr.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; el.append(pr); const t = pr.getBoundingClientRect().top; pr.remove(); return t; };
+    // (the name's baseline read without putting anything on its line: where its letters' box starts, and how far under a box's start the baseline is, taken from a
+    // letter of its own off to one side whose box is cut at the baseline (text-box). a 0px box put on the name's line itself read about 1px high in safari on an iphone, where the
+    // name is a part of the line's grid, and the stickers stood that much over the letters' feet. a browser that can't cut a box keeps the 0px box)
+    const baseOf = el => { try { if (!TRIM_OK) return null; const r = rw(el); if (!(r.height > 0)) return null;
+      const c = document.createElement('span'); c.style.cssText = 'all:unset;display:block;position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;line-height:1;text-box:trim-both cap alphabetic'; c.textContent = 'H';
+      el.parentElement.append(c); const a = c.getBoundingClientRect().bottom - rw(c).top; c.remove(); return a > 0 ? r.top + a : null; } catch (e) { return null; } };
     const n = ink(nm), d = ink(i), yr = y.getBoundingClientRect(); if (n == null || d == null) return;
-    let dx = 0, mdx = 0, base = null, yc = null; if (!pl.classList.contains('camoto')) base = foot(nm);
+    let dx = 0, mdx = 0, base = null, yc = null; if (!pl.classList.contains('camoto')) { base = baseOf(nm); if (base == null) base = foot(nm); }
     // (on the big plate california's year sticker stands a fourteenth of its height under the name's baseline, as washington's pair does there; the white to its right and the month's to its left follow)
     if (base != null && pl.classList.contains('big') && !pl.classList.contains('coregistration')) base += yr.height / 14;
     // (a name its plate lifts off its own line, as the 1984 plate's on its band: the stickers stand where the line is, not up in the corner with the name)
@@ -144,6 +150,7 @@ function fitPlates(root){
       // (only when the name would touch it: a name that only comes nearer than .4em leaves the sticker where it belongs. firefox draws CALIFORNIA a little wider at a card's
       // 7px, and the sticker rode up into the corner there)
       const want = -((yr.left + dx) - rw(nm).right); if (want > 0) { up = Math.max(0, Math.min(want, above - floor)); dx += up + Math.max(0, Math.min(1, ir - (yr.right + dx + up))); }   // (and 1px more to the right, short of the plate's inside edge: in its corner it ended against the name's last letter)
+      else if (want > -1) dx += Math.max(0, Math.min(1 + want, ir - (yr.right + dx)));   // (a name that ends less than that 1px before the sticker: the sticker goes right until it has the 1px, and stays on the line)
       if (mo) mdx = (above - up) - (mo.getBoundingClientRect().left - il);
       y.style.transform = `translate(${dx.toFixed(2)}px, ${(base - yr.bottom - up).toFixed(2)}px)`; yc = base - up - yr.height / 2; }
     else y.style.transform = `translateY(${(n - (yr.top + yr.height / 2)).toFixed(2)}px)`;
@@ -152,13 +159,19 @@ function fitPlates(root){
     // its edge as far from the plate's as the year's, its middle level with the year's
     // (and there every month's sticker is the year's sticker's width, its letters in its middle, as the real ones are one size: a wide month's no longer reaches further toward
     // the plate's edge than a narrow one's, and with the gaps to the name even, the white to the plate's edge is the year's too)
-    if (mo) { mo.style.removeProperty('--mp'); const q = ink(mo); if (q != null) { const mr = mo.getBoundingClientRect(), dark = !pl.classList.contains('california') && !pl.classList.contains('capress') && yc != null, pad = dark ? Math.max(0, (yr.width - mr.width) / 2) : 0;
-      if (dark) mo.style.setProperty('--mp', pad.toFixed(2) + 'px');
+    if (mo) { mo.style.removeProperty('--mp'); const dark = !pl.classList.contains('california') && !pl.classList.contains('capress') && yc != null, m0 = mo.getBoundingClientRect(),
+      own = dark && TRIM_OK && mo.hasAttribute('data-m') && !pl.classList.contains('coregistration'), q = own ? (m0.top + m0.bottom) / 2 : ink(mo);   // (own: the sticker looks' month, whose box the stylesheet cuts to its capitals: its middle is the letters' middle, and the sticker centers on it by itself)
+      if (q != null) { const mr = m0; let pad = dark ? Math.max(0, (yr.width - mr.width) / 2) : 0;
       // (on such a plate the two stickers are equally far from the name, not from the plate's edges: the month's sticker is the wider one, so with even edges it stood nearer
       // the name's first letter than the year's stands from its last. it goes left until the two gaps match, never past the white the inside corner keeps)
       let tx = mdx + pad; if (dark) { const nr = rw(nm), gap = (yr.left + dx) - nr.right, pb = pl.getBoundingClientRect(), il = pb.left + pl.clientLeft, ri = Math.max(0, (parseFloat(getComputedStyle(pl).borderTopLeftRadius) || 0) - pl.clientLeft);
-        if (gap > 0) tx = Math.max(il + ri * (1 - Math.SQRT1_2) - (mr.left - pad), nr.left - gap - (mr.right + pad)); }
-      mo.style.setProperty('--my', (q - mr.top).toFixed(2) + 'px'); mo.style.transform = `translate(${tx.toFixed(2)}px, ${((dark ? yc : n) - q).toFixed(2)}px)`; } }
+        // (where the corner's white stops it short of that, a month narrower than the widest gives up side white, down to the widest month's own, so the sticker ends as far
+        // from the name as the year's begins: the widest months stay as they are)
+        // (on a card the month's sticker keeps 2px from the name's first letter, where a name that reaches the year's sticker leaves 1px before it: a white sticker 1px from
+        // the name's round first letter read as touching it. as far as the corner's white lets it go; the big plate's is as it was)
+        if (gap > 0) { const mg = pl.classList.contains('big') ? gap : Math.max(gap, 2), lim = il + ri * (1 - Math.SQRT1_2), fit = (nr.left - mg - lim - mr.width) / 2; if (fit < pad) pad = Math.max(fit, Math.min(pad, pl.classList.contains('big') ? 2 : 1));
+          tx = Math.max(lim - (mr.left - pad), nr.left - mg - (mr.right + pad)); } mo.style.setProperty('--mp', pad.toFixed(2) + 'px'); }
+      if (own) mo.style.removeProperty('--my'); else mo.style.setProperty('--my', (q - mr.top).toFixed(2) + 'px'); mo.style.transform = `translate(${tx.toFixed(2)}px, ${((dark ? yc : n) - q).toFixed(2)}px)`; } }
     // (on a screen with fewer than two pixels to a px, the sticker's top is put on a whole screen pixel, the month with it: its digits are drawn on whole pixels there,
     // and under a sticker that started part way down one they stood a pixel low)
     const dpr = window.devicePixelRatio || 1; if (dpr < 2 && !pl.classList.contains('camoto')) { const t = y.getBoundingClientRect().top + window.scrollY, sn = Math.round(t * dpr) / dpr - t;
@@ -246,7 +259,7 @@ const plateTop = (st, pc, v) => {
   const name = `<span class="crnm">${esc(plateState(st, pc))}</span>`;
   if (/\bcamoto\b/.test(pc || '')) { const rt = regTag(v); if (!rt) return name; const [m, y] = rt; return `<span class="cmtag" aria-hidden="true"><span class="cmmo">${m}</span>${yearTag(y)}</span>${name}`; }
   // (every california look wears them with a saved month and year, which a car has only while its stickers are switched on: never on a sample, but the registration look's)
-  if (st === 'california' && (/\bcaregistration\b/.test(pc || '') ? regTag(v) : /(^| )(california|cablue|cablack|cagolden|cawhale|caolympic|capress)( |$)/.test(pc || '') && v && v.regTag)) { const [m, y] = regTag(v); return `<span class="crmo" aria-hidden="true">${m}</span>${name}<span class="crtag" aria-hidden="true">${yearTag(y)}</span>`; }
+  if (st === 'california' && (/\bcaregistration\b/.test(pc || '') ? regTag(v) : /(^| )(california|cablue|cablack|cagolden|cawhale|caolympic|capress)( |$)/.test(pc || '') && v && v.regTag)) { const [m, y] = regTag(v); return `<span class="crmo" aria-hidden="true" data-m="${m}">${m}</span>${name}<span class="crtag" aria-hidden="true">${yearTag(y)}</span>`; }
   if (st === 'colorado' && /\bcoregistration\b/.test(pc || '') && regTag(v)) { const [m, y] = regTag(v); return `<span class="crmo" aria-hidden="true">${MONS.indexOf(m) + 1}</span>${name}<span class="crtag" aria-hidden="true">${coYearTag(y)}</span>`; }
   if (st === 'washington' && /(^| )st-washington( |$)/.test(pc || '') && v && v.regTag) { const [m, y] = regTag(v), mo = MONS.indexOf(m), yc = WA_YEARS[((y - 2020) % 5 + 5) % 5];
     return `${name}<span class="wtag" aria-hidden="true"><span class="wmo" style="background:${WA_MONTHS[Math.floor(mo / 3)]};color:#fff"><i>${mo + 1}</i></span><span class="wyr" style="background:${yc};color:${yc === '#fff' ? '#1c1b19' : '#fff'}"><i>${y}</i></span></span>`; }
@@ -280,9 +293,9 @@ function plateHTML(v, own, place){
   if (v.euro && v.plate) return `<span class="plate euro"><span class="cps"> · </span><small>${esc(v.euro)}</small><span class="cps"> </span><b>${plateNum(v.plate, 'euro')}</b></span>`;
   // (`place`: a dealer's plate the admin can tap to say which of the dealer's places the car is at; its card's key)
   const tap = own ? ` data-act="plate" data-car="${esc(v.id)}" role="button" tabindex="0" aria-label="license plate"` : place ? ` data-act="dplate" data-k="${esc(place)}" role="button" tabindex="0" aria-label="where this vehicle is"` : '';   // (a tab stop: the plate's card could only be opened with the pointer)
-  // a plate saved without a state (only possible from an old record or the admin's sheet import: the plate card needs one)
-  // shows the basic look, with lebs.haus where the state's name goes, in lowercase
-  const pc = v.state ? plateCls(PLATE_STYLES.includes(v.plateStyle) ? v.plateStyle : '', v.state) : 'basic';
-  if (v.plate) return `<span class="plate ${pc} ${v.plate.replace(/\s/g, '').length >= 8 ? 'p8' : ''}"${tap}><span class="cps"> · </span>${v.state ? `<small>${plateTop(v.state, pc, v)}</small>` : `<small class="nost">${SITE_ID.name}</small>`}<span class="cps"> </span><b>${plateNum(v.plate, pc)}</b></span>`;
+  // a plate saved without a state (only possible from an old record or a sheet's import: the plate card needs one) isn't drawn: a plate always says its state.
+  // its owner has the empty plate, whose card opens with the number already in it
+  if (v.plate && v.state) { const pc = plateCls(PLATE_STYLES.includes(v.plateStyle) ? v.plateStyle : '', v.state);
+    return `<span class="plate ${pc} ${v.plate.replace(/\s/g, '').length >= 8 ? 'p8' : ''}"${tap}><span class="cps"> · </span><small>${plateTop(v.state, pc, v)}</small><span class="cps"> </span><b>${plateNum(v.plate, pc)}</b></span>`; }
   return own ? `<span class="plate blank ${plateSel === v.id ? 'sel' : ''}${plateIsHidden(v) ? ' hid' : ''}${plateQuiet === v.id ? ' nohov' : ''}"${tap}>${PLUS}</span>` : '';
 }

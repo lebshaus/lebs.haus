@@ -140,20 +140,43 @@ function specHook(nameEl, eng, trn){
   nameEl.addEventListener('input', go); go();
   [eng, trn].forEach(e => e && e.addEventListener('focus', go));   // (a box shown later, now with its real width)
 }
-// on the card: an engine that would wrap onto a second line says it the shorter way
-// an engine that still wraps and ends in its fuel ("... inline five diesel") gives the fuel a cell of its own, "fuel", where its row's
-// left cell is empty (no brakes, no row of the dealer's own): overflow only, there's no fuel box to fill in. petrol says nothing, as before
+// on the card: an engine that would take two lines is said a shorter way, the longest one that fits on one line. nothing is worked out from letters or the screen's
+// width: each way is put in the card and the card's own layout says whether it took two lines (an inline run over two lines has two boxes), so the label, the gaps, the cell
+// beside it and the font are all counted. the ways, in order: the whole description; its fuel in a cell of its own, "fuel", where its row's left cell is empty (no brakes, no
+// row of the dealer's own:, petrol says nothing); the cylinders' layout short ("inline six" as "i6", "flat six" as "flat-6", "single-cylinder" as "single"); then the
+// displacement too ("3.0-liter" as "3.0l", its digits as written). only those words change: a code, a maker's name, "twin-turbo", "supercharged", a motorcycle's cc and
+// anything else stay as written. where even the shortest takes two lines, the longest of the ways with the fewest lines shows and wraps. only what is drawn changes: the
+// whole description stays in data-eng, is what every fit starts from again (a wider window brings the longer way back), and is what a screen reader says in a shorter one's place.
+// a transmission that would take two lines is fitted the same way and has one shorter way, "automatic" as "auto" (data-trn keeps the whole one): nothing else of it changes
 const FUEL_END = /\s+(plug-in hybrid|hybrid|diesel|turbodiesel|electric)$/;
-function specFitCards(root){
-  (root || document).querySelectorAll('.dcell [data-eng]').forEach(el => {
+const ENG_N = {three: 3, four: 4, five: 5, six: 6, eight: 8, twelve: 12};
+const engCyl = s => String(s || '').replace(/\binline[ -](three|four|five|six|eight)\b/gi, (m, n) => 'i' + ENG_N[n.toLowerCase()]).replace(/\bflat[ -](four|six|eight|twelve)\b/gi, (m, n) => 'flat-' + ENG_N[n.toLowerCase()]).replace(/\bsingle-cylinder\b/i, 'single');
+const engDisp = s => String(s || '').replace(/\b(\d+(?:\.\d+)?)[ -]lit(?:er|re)\b/gi, '$1l');
+const engSteps = s => [s, engCyl(s), engDisp(engCyl(s))].filter((t, i, a) => a.indexOf(t) === i);   // (a description with nothing to shorten is one way only)
+const trnSteps = s => [s, String(s || '').replace(/\bautomatic\b/gi, 'auto')].filter((t, i, a) => a.indexOf(t) === i);
+const ENG_W = new WeakMap();   // (the room an engine's value had when it was last fitted: the same room again is the same answer, so nothing is written or measured twice)
+function specFitCards(root, force){
+  const room = el => el.parentElement.getBoundingClientRect().width;   // (a shut card has no engine row on the page, and a row not laid out has no room: neither is touched)
+  const todo = [...(root || document).querySelectorAll('.dcell [data-eng], .dcell [data-trn]')].filter(el => { const w = room(el); return w > 0 && (force || ENG_W.get(el) !== w); });
+  if (!todo.length) return;
+  const lines = el => (el.firstElementChild || el).getClientRects().length;
+  const put = o => { const c = o.c[o.i], el = o.el;
+    if (o.side && !!c.f !== !!o.side.dataset.fuel) { o.side.querySelector('.k').textContent = c.f ? 'fuel' : ''; o.side.querySelector('.num').textContent = c.f; if (c.f) o.side.dataset.fuel = '1'; else delete o.side.dataset.fuel; }
+    if (c.t === c.full) { if (el.firstElementChild || el.textContent !== c.t) el.textContent = c.t; return; }   // (already there: nothing written, so a page whose engines all fit is only ever read)
+    const a = document.createElement('span'), b = document.createElement('span'); a.setAttribute('aria-hidden', 'true'); a.textContent = c.t; b.className = 'sronly'; b.style.cssText = 'user-select:none;-webkit-user-select:none'; b.textContent = c.full; el.replaceChildren(a, b); };   // (the whole one is said, never seen, and isn't picked up with the card's words when they're copied)
+  let live = todo.map(el => { if (el.dataset.trn != null) return {el, c: trnSteps(el.dataset.trn).map(t => ({t, full: el.dataset.trn, f: ''})), i: 0, n: [], side: null};
     const long = el.dataset.eng, cell = el.closest('.dcell'), side = cell && cell.previousElementSibling, fm = long.match(FUEL_END);
-    const free = side && side.classList.contains('dcell') && [...cell.parentElement.children].indexOf(cell) % 2 === 1 && (side.dataset.fuel || !side.textContent.trim());
-    if (side && side.dataset.fuel) { side.querySelector('.k').textContent = ''; side.querySelector('.num').textContent = ''; delete side.dataset.fuel; }
-    el.textContent = long;
-    if (el.getClientRects().length < 2) return;   // (an inline run over two lines has two boxes)
-    if (fm && free) { side.dataset.fuel = '1'; side.querySelector('.k').textContent = 'fuel'; side.querySelector('.num').textContent = fm[1]; el.textContent = long.slice(0, fm.index); if (el.getClientRects().length < 2) return; }
-    el.textContent = el.textContent.replace(/\bsingle-cylinder\b/, 'single'); if (el.getClientRects().length < 2) return;   // ("652cc single-cylinder" says "652cc single" before anything else is left out)
-    el.textContent = specShort(el.textContent);
-  });
+    const free = !!(side && side.classList.contains('dcell') && [...cell.parentElement.children].indexOf(cell) % 2 === 1 && (side.dataset.fuel || !side.textContent.trim()));
+    const base = fm && free ? long.slice(0, fm.index) : long, c = engSteps(base).map(t => ({t, full: base, f: fm && free ? fm[1] : ''}));
+    if (fm && free) c.unshift({t: long, full: long, f: ''});
+    return {el, c, i: 0, n: [], side: free ? side : null}; });
+  // (every card's next way is written, then every card is measured: one layout a step for the whole page, not one a card)
+  while (live.length) { live.forEach(put);
+    live = live.filter(o => { o.n[o.i] = lines(o.el); if (o.n[o.i] < 2) return false; if (++o.i < o.c.length) return true;
+      const k = o.n.indexOf(Math.min(...o.n)); if (k !== o.c.length - 1) { o.i = k; put(o); } return false; }); }
+  todo.forEach(el => ENG_W.set(el, room(el)));
 }
 addEventListener('resize', () => specFitCards());
+// (the page's own width can change with no resize of the window, as when a scrollbar comes or goes: only a change of width fits again, so a card growing taller never does)
+if (window.ResizeObserver) { let w0 = -1; new ResizeObserver(e => { const w = e[0].contentRect.width; if (w === w0) return; w0 = w; specFitCards(); }).observe(main); }
+try { document.fonts.ready.then(() => specFitCards(null, true)); document.fonts.addEventListener('loadingdone', () => specFitCards(null, true)); } catch (e) {}   // (letters of another width: every engine fitted again)

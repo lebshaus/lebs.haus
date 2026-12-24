@@ -13,16 +13,24 @@ function vehSheet(v, o){
   // a phone's named colors take the square's place, see twoUp)
   if (!v && VEH_WIP) { if (inlBusy || sheet.classList.contains('inl')) return; sheetInl = inlTarget(); }   // (already out, or on its way: a second tap does nothing)   // adding, in the garage: the cars merge into the add vehicle card right there
   const ed = !!v, r = ed ? Object.assign({}, v.raw, secOf(v.raw)) : {}, t = todayISO();   // (vin, title no, registration and sold price: opened from their locked blob)
+  // (the mileage in km where the car is counted in a province, by the card's rule, unitPlace: its own state, or a dealer's listing with no plate typed and no state
+  // on the dealer's first place. it read the car's state alone, so such a listing's row said miles while its card said km)
+  const KM = isCA(unitPlace(r.state, r.plate, DLR, FIX ? dlrPlaces : ME && ME.dealer && ME.dealer.places));
   const slk = CRY.st === 'lost' || (ed ? secLocked(v.raw) : CRY.st === 'locked');   // (locked on this device: those four can't be shown or changed until it's unlocked)
   // (an open car with none of the four locked, on a device without the key (signed in with a link): nothing to unlock, so its boxes are offered as usual;
   // the first one wanted asks for the password, which the new ones are locked with, and then opens)
   const keyAsk = go => () => { if (CRY.st === 'locked' && ME && ME.dk && !CRY.key) crySheet('add', go); else go(); };
+  // (go once this device has the key, where the account has one: the password to unlock, or the recovery key where the password was changed since)
+  const keyFor = go => () => { if (CRY.key || !(ME && ME.dk)) go(); else if (CRY.st === 'lost') cryRecoverSheet(undefined, go); else crySheet(ed && secLocked(v.raw) ? 'unlock' : 'add', go); };
   let sold = r.status === 'sold', pend = r.status === 'pending';   // (pend: a dealer's sale under way)
   // purchase date can't be hidden from anyone, so it sits up top under the color: always when editing, and on desktop when adding too
   const dateUp = ed;   // adding: purchase date sits under purchase price in "add more details" (phones and computers alike)
   // who sees each field: a green dot (others see it) or red (only you), from the settings that actually control it
   const priv = !!(ME && ME.private), vdot = red => `<i class="vis ${red ? 'r' : 'g'}" title="${red ? 'only you' : 'others see it'}"></i>`;
   const priceRed = priv || !!(ME && ME.hide_prices), dateRed = priv || !!(ME && ME.hide_owned), soldRed = dateRed || !!(ME && ME.hide_sold);
+  // the sold price: public (r.sold_pub: anyone who can see the car sees it, whatever "hide prices" says) or private (r.sold_for, opened from the locked blob). the
+  // "public" pill in its box says which; its dot is green only where others can see it at all (not in a private garage, nor with sold vehicles hidden)
+  const spPub0 = r.sold_pub != null, spAmt0 = spPub0 ? r.sold_pub : r.sold_for, spRed = pub => !pub || priv || !!(ME && ME.hide_sold);
   const vbRow = `<label class="pdate vbup"><span>${vdot(dateRed)}purchase date</span><input id="vb" type="date" value="${esc(r.bought || '')}" max="${t}" data-clear="1"></label>`;
   // editing: the public line sits over purchase date, sold date and price (all three are public), and on a wide screen they share rows
   const pubLine = `<div class="pgh st vleg"><b class="vhd">more details</b><span><i class="vis g"></i>others see it</span><span><i class="vis r"></i>only you</span></div>`;
@@ -40,7 +48,7 @@ function vehSheet(v, o){
       ['title no', r.title, `<label class="pdate"><span>${vdot(true)}title no</span><input id="vt" class="pin up" placeholder="only you see this" value="${esc(String(r.title || '').toUpperCase())}" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>`],
       ['registration expires', r.reg_expires, `<label class="pdate"><span>${vdot(true)}registration<span class="rx"> expires</span></span><input id="vr" type="date" value="${esc(r.reg_expires || '')}" data-clear="1"></label>`]];
     privHTML0 = fs.map(x => x[2]);   // (the three boxes on their own, for the editor's own parts)
-    const chips = fs.map(([n, v], i) => v || ONE ? '' : `<button type="button" class="pchip" data-i="${i}">+ ${n}</button>`).join('');
+    const chips = fs.map(([n, v], i) => v || ONE ? '' : `<button type="button" class="pchip plus" data-i="${i}">+ ${n}</button>`).join('');
     // (a new car, on a device without the key: nothing to unlock, so the chip says add, and the password it asks for locks the new ones)
     if (slk) return `<div class="privbox"><div class="pchips"><button type="button" class="pchip" id="unl"${ed ? '' : ' data-add="1"'}>${ed ? 'unlock' : 'add'} vin, title no and registration</button></div></div>`;   // (locked on this device)
     return `<div class="privbox">${fs.map(([n, v, h], i) => `<div class="pfold" data-i="${i}" ${v || ONE ? '' : 'hidden'}>${h}</div>`).join('')}${chips ? `<div class="pchips">${chips}</div>` : ''}</div>`; })();
@@ -51,37 +59,44 @@ function vehSheet(v, o){
     // (everyone's wheels can be two colors now, a dealer's in `dealer`, anyone else's in `specs`; the outline is gone, for everyone)
     const w0 = dd ? dd.wheel : (r.specs || {}).wheel, tw = Array.isArray(w0) && Array.isArray(w0[0]) ? w0 : null, wh2v = tw ? hex6(tw[0][1]) : '';
     // (no basic dots for the second color or the outline, only a custom hex or a named paint: one box takes a hex or a named paint's name; a name typed lists the paints that match, as pills to press)
-    const whRow = (x, t, cur) => `<div class="wh2row" data-x="${x}" data-v="${cur}" ${cur ? '' : 'hidden'}><div class="wh2h">${t}<button type="button" class="accx whxrm">remove</button></div><div class="whin"><i class="cs whsw" style="${cur ? 'background:' + cur : ''}"></i><input class="field" placeholder="hex or color name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(cur ? whNamed(cur) || cur : '')}" aria-label="${t}: a hex or a color's name"></div><div class="pchips whm" hidden></div></div>`;
-    const wh2HTML = `<div class="wh2">${whRow('2', 'second color', wh2v)}<div class="pchips wh2chips" ${wh2v ? 'hidden' : ''}><button type="button" class="pchip" data-x="2">+ second color</button></div></div>`;
+    const whRow = (x, t, cur, plain) => `<div class="wh2row" data-x="${x}" data-v="${cur}" ${cur ? '' : 'hidden'}><div class="wh2h">${t}<button type="button" class="accx whxrm">remove</button></div><div class="whin"><i class="cs whsw" style="${cur ? 'background:' + cur : ''}"></i><input class="field" placeholder="hex or color name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(cur ? (plain ? '' : whNamed(cur)) || cur : '')}" aria-label="${t}: a hex or a color's name"></div><div class="pchips whm" hidden></div></div>`;
+    const wh2HTML = `<div class="wh2">${whRow('2', 'second color', wh2v)}<div class="pchips wh2chips" ${wh2v ? 'hidden' : ''}><button type="button" class="pchip plus" data-x="2">+ second color</button></div></div>`;
+    // the same row for an interior's second color (a two-tone interior: the dot's right half, saved with the car) and for the color of a dealer's own row
+    // (a whole dot before its value on the card): opened by its pill, a hex or a named color's name, "remove" takes the color alone
+    const i2v = r.interior ? hex6(r.interior2) : '', xcv = dd && Array.isArray(dd.x) ? hex6(dd.x[2]) : '';
+    const e2v = r.paint ? hex6(r.paint2) : '';   // (a two-tone paint's second color: its row in the exterior's part, offered while the paint's name is two colors' names)
+    const twoHTML = (t, cur) => `<div class="wh2">${whRow('2', t === 'color' ? 'color' : 'second color', cur, true)}<div class="pchips wh2chips" ${cur ? 'hidden' : ''}><button type="button" class="pchip plus" data-x="2">+ ${t}</button></div></div>`;
     const sp = dd ? {miles: dd.miles, transmission: dd.transmission, engine: dd.engine, wheel: tw ? [tw[0][0], tw[1]] : dd.wheel, brake: Array.isArray(dd.brake) && typeof dd.brake[0] === 'string' ? dd.brake : dbk ? [dbk[1], dbk[0]] : null} : (s => s.wheel && Array.isArray(s.wheel[0]) ? {...s, wheel: [s.wheel[0][0], s.wheel[1]]} : s)(r.specs || {})   /* (a two-color wheel: the picker takes its first color) (dd.brake: a dealer's calipers in a color of their own, [hex, name]) */, col = x => Array.isArray(x) && typeof x[0] === 'string' ? x : null, wh = col(sp.wheel), bk = col(sp.brake);
     const rm = k => `<button type="button" class="accx" data-r="${k}">remove</button>`, bas = BAS;
     // each details row wears its dot(s) before its name: green where others see it, the site red where only the owner does (the boxes' own dots). purchase price and purchase date are a row each, with their own; miles and transmission show with the car (red only in a private garage); vin, title and registration are always the owner's alone.
     // style rows have none: everything in style always shows with the car, so there is nothing to tell apart
-    const DOT = {ppr: vdot(priceRed), pdt: vdot(dateRed), mil: vdot(priv), unt: vdot(priv), stk: vdot(priv), lnk: vdot(priv),   /* (transmission had a dot left from when it was in details; spec's rows have none) */ vin: vdot(true), tit: vdot(true), reg: vdot(true), prv: vdot(true)};
+    const DOT = {ppr: vdot(priceRed), pdt: vdot(dateRed), mil: vdot(priv), unt: DLR ? vdot(priv) : '', stk: vdot(true), lnk: vdot(priv),   /* (a stock number isn't on the card, and no one else is sent it) */   /* (transmission had a dot left from when it was in details; spec's rows have none) */ vin: vdot(true), tit: vdot(true), reg: vdot(true), prv: vdot(true), agn: vdot(priv || !!(ME && ME.hide_sold))};   // (again: others see it where they see sold vehicles, the earlier entry being one)
     const part = (k, t, h) => `<button type="button" class="rowbtn onerow" data-k="${k}" aria-expanded="false"><span>${DOT[k] || ''}${t}</span><span class="orv"><i hidden></i><small></small></span></button><div class="onep" data-k="${k}" hidden>${h}</div>`;
     // (the flags, pts for the paint and cxx for the interior, are pills at the right of their name boxes: see pickHTML)
-    const P = {ext: ['exterior', ''],
-      int: [intWord(r.name, r.state, r.plate_style), pickHTML('pint', bas + rm('int'), INT_COLORS, r.interior, '', iname, undefined, iW, cxxF)], str: [r.accent && r.accent_kind !== 'accent' ? 'stripes' : 'accent', pickHTML('pacc', bas + rm('str'), EXT_COLORS, r.accent, '', aname, undefined, aW, accF) + '<div class="pchips acck"><button type="button" class="pchip" data-ak="accent">accent</button><button type="button" class="pchip" data-ak="stripes">stripes</button></div>'],   // (the exterior's second color is an accent, which can be said to be stripes: see accKind)
+    const P = {ext: ['exterior', ed ? twoHTML('second color', e2v).replace('class="wh2"', 'class="wh2 ext2"') : ''],   // (editing: the paint's second color, under the exterior's picker, which joins the part ahead of it)
+      int: [intWord(r.name, r.state, r.plate_style), pickHTML('pint', bas + rm('int'), INT_COLORS, r.interior, '', iname, undefined, iW, cxxF) + twoHTML('second color', i2v)], str: [r.accent && r.accent_kind !== 'accent' ? 'stripes' : 'accent', pickHTML('pacc', bas + rm('str'), EXT_COLORS, r.accent, '', aname, undefined, aW, accF) + '<div class="pchips acck"><button type="button" class="pchip" data-ak="accent">accent</button><button type="button" class="pchip" data-ak="stripes">stripes</button></div>'],   // (the exterior's second color is an accent, which can be said to be stripes: see accKind)
       whl: ['wheels', pickHTML('pswh', bas + rm('whl'), EXT_COLORS, wh ? wh[0] : '', '', wh ? wh[1] || '' : '') + wh2HTML], brk: ['brakes', pickHTML('psbk', bas + rm('brk'), BRK_COLORS, bk ? bk[0] : '', '', bk ? bk[1] || '' : '')],
       trm: ['stripe trim', pickHTML('ptrm', bas + rm('trm'), EXT_COLORS, r.trim || '', '', r.trim_name || '')],
       wrp: ['wrap', pickHTML('pwrp', bas + rm('wrp'), EXT_COLORS, r.wrap || '', '', r.wrap_name || '')],   // (a wrap: its color is the card's bar and its name the card's line; the exterior stays the car's own paint)   // (the stripes' trim: a second color on their outer edges, drawn on the card's bar)   // (a pccb in a color of its own: its name box holds the color's name, "pccb" is put back before it when it's kept)
       // (a dealer's car: one row of its own naming, a label and its value ("market", "jdm"), in the brakes' place on the card: one or the other)
-      cus: ['custom', `<label class="pdate"><span>label</span><input id="vdxk" class="pin" placeholder="market" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="12" value="${esc(dd && Array.isArray(dd.x) ? dd.x[0] || '' : '')}"></label><label class="pdate"><span>value</span><input id="vdxv" class="pin" placeholder="jdm" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(dd && Array.isArray(dd.x) ? dd.x[1] || '' : '')}"></label>`],
+      cus: ['custom', `<label class="pdate"><span>label</span><input id="vdxk" class="pin" placeholder="market" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="12" value="${esc(dd && Array.isArray(dd.x) ? dd.x[0] || '' : '')}"></label><label class="pdate"><span>value</span><input id="vdxv" class="pin" placeholder="jdm" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(dd && Array.isArray(dd.x) ? dd.x[1] || '' : '')}"></label>${twoHTML('color', xcv)}`],
       ppr: [DLR ? 'price' : 'purchase price', priceRow],
       stk: ['stock no.', `<label class="pdate"><span>stock no.</span><input id="vdst" class="pin" placeholder="optional" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="20" value="${esc(dd ? dd.stock || '' : '')}"></label>`],
-      unt: ['unit', `<label class="pdate"><span>unit</span><input id="vdun" class="pin" inputmode="numeric" placeholder="076/600" autocomplete="off" spellcheck="false" maxlength="10" value="${esc(dd ? dd.unit || '' : '')}"></label>`],   // (a dealer's car: its build number)
+      unt: ['unit', `<label class="pdate"><span>unit</span><input id="vdun" class="pin" inputmode="numeric" placeholder="${DLR ? '076/600' : unitEg(r.name)}" autocomplete="off" spellcheck="false" maxlength="10" value="${esc(dd ? dd.unit || '' : sp.unit || '')}"></label>`],   // (a dealer's car: its build number) (a person's numbered car too, with the engine and transmission: see UNT)
       lnk: ['listing link', `<label class="pdate"><span>listing link</span><input id="vdu" class="pin" inputmode="url" placeholder="https://" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="300" value="${esc(dd ? dd.url || '' : '')}"></label>`], pdt: ['purchase date', vbRow],   // (a row each, each with its own dot: no "others see it / only you" line over them any more)
-      mil: [isCA(r.state) ? 'km' : 'mileage', `<label class="pdate"><span>${DOT.mil}${isCA(r.state) ? 'km' : 'mileage'}</span><input id="vsm" class="pin" inputmode="numeric" placeholder="0" autocomplete="off" value="${sp.miles != null ? Number(sp.miles).toLocaleString('en-US') : ''}"></label>`],
+      mil: [KM ? 'km' : 'mileage', `<label class="pdate"><span>${DOT.mil}${KM ? 'km' : 'mileage'}</span><input id="vsm" class="pin" inputmode="numeric" placeholder="0" autocomplete="off" value="${sp.miles != null ? Number(sp.miles).toLocaleString('en-US') : ''}"></label>`],
       eng: ['engine', `<label class="pdate"><span>engine</span><input id="vse" class="pin" placeholder="4.0-liter flat six" data-tab autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(sp.engine || '')}"></label>`],   // (an engine, a spec of its own beside the transmission. the placeholder is an example, not a measured thing)
       trn: ['transmission', `<label class="pdate"><span>transmission</span><input id="vst" class="pin" placeholder="6-speed manual" data-tab autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(sp.transmission || '')}"></label>`],
-      prv: ['vin, title, reg<span class="rgx">istration</span>', privHTML]};
+      prv: ['vin, title, reg<span class="rgx">istration</span>', privHTML],
+      // (again, a dealer's "alumni": the entry before this one, from this garage's sold vehicles. its choices are made as the editor opens and as the details change)
+      agn: [agWord(DLR), `<label class="pdate"><span>${DOT.agn}${agWord(DLR)}</span><select id="vag"><option value="">none</option></select></label>`]};
     // vin, title and registration: each its own part and its own "+" pill (one "vin, title, registration" part only while they're locked on this device, for its unlock bubble)
     if (!slk) { delete P.prv; const [fv, ft, fr] = privHTML0; P.vin = ['vin', fv]; P.tit = [titleWord(r.state), ft.replace('title no</span>', titleWord(r.state) + '</span>')]; P.reg = ['registration', fr]; }
     const PRV = DLR ? [] : slk ? ['prv'] : ['vin', 'tit', 'reg'],   // (a dealer's car: no vin, title or registration at all, and so nothing locked to open)
           LST = DLR ? ['mil', 'unt', 'stk', 'lnk'] : [];   // (a dealer's car: no title, no registration; its listing's own parts)
     // (pills: the parts that are offered as "+ name" pills in one row under the list until they're wanted. a pill pressed becomes that part's own row, in its place in the list, opened;
     // a part with something in it is a row from the start, and one emptied or closed empty is a pill again)
-    const list = (t, ks, opt, pills) => `<div class="pgh oneh" data-sec="${t}" role="button" tabindex="0" aria-expanded="true">${t}${opt ? '<span class="oopt">optional</span>' : ''}${t === 'details' ? '<span class="okey"><span><i class="vis g"></i>others see</span><span><i class="vis r"></i>only you see</span></span>' : ''}<small class="ohp" aria-hidden="true">+</small></div><div class="onelist">${ks.map(k => part(k, P[k][0], P[k][1])).join('')}${pills ? `<div class="pchips onechips" hidden>${pills.filter(k => ks.includes(k)).map(k => `<button type="button" class="pchip" data-pk="${k}" hidden><span class="chov" data-t="+ ${P[k][0].replace(/<[^>]*>/g, '')}">+ ${P[k][0]}</span></button>`).join('')}</div>` : ''}</div>`;
+    const list = (t, ks, opt, pills) => `<div class="pgh oneh" data-sec="${t}" role="button" tabindex="0" aria-expanded="true">${t}${opt ? '<span class="oopt">optional</span>' : ''}${t === 'details' ? '<span class="okey"><span><i class="vis g"></i>others see</span><span><i class="vis r"></i>only you see</span></span>' : ''}<small class="ohp" aria-hidden="true">+</small></div><div class="onelist">${ks.map(k => part(k, P[k][0], P[k][1])).join('')}${pills ? `<div class="pchips onechips" hidden>${pills.filter(k => ks.includes(k)).map(k => `<button type="button" class="pchip plus" data-pk="${k}" hidden><span class="chov" data-t="+ ${P[k][0].replace(/<[^>]*>/g, '')}">+ ${P[k][0]}</span></button>`).join('')}</div>` : ''}</div>`;
     if (!ed) return P.ext[1];   // (adding: only pts, which goes in with the exterior's square, hex and name)
     // ("style" is "spec" now, and holds the transmission and an engine with the colors (no others see / only you see dot on them, like the colors);
     // "details" is purchase price and date, vin, title and registration)
@@ -89,30 +104,32 @@ function vehSheet(v, o){
     // and once there's one its row sits right under exterior's)
     // (engine before transmission, its pill and its row, as the car's card already shows them)
     const CUS = DLR ? ['cus'] : []; if (!DLR) delete P.cus;
-    return list('spec', FRESH ? ['wrp', 'str', 'trm', 'int', 'whl', 'brk', ...CUS, 'eng', 'trn'] : ['ext', 'wrp', 'str', 'trm', 'int', 'whl', 'brk', ...CUS, 'eng', 'trn'], false, FRESH ? ['wrp', 'str', 'trm', 'int', 'whl', 'brk', ...CUS, 'eng', 'trn'] : ['trm', 'int', 'whl', 'brk', ...CUS, 'eng', 'trn']) + list('details', ['ppr', 'pdt', ...LST, ...PRV], false, [...(DLR ? ['ppr', 'pdt'] : []), ...LST, ...PRV]); })();   // (mileage is a dealer's alone. transmission and vin / title / reg: "+" pills too until they're wanted, as the style parts)
+    // (a person's car: "unit" is one of its specs, after the transmission, offered only while its name is a numbered car's (17u-numbered-cars.js). a dealer's is one of its listing's details)
+    const UNT = DLR ? [] : ['unt'];
+    return list('spec', FRESH ? ['wrp', 'str', 'trm', 'int', 'whl', 'brk', ...CUS, 'eng', 'trn', ...UNT] : ['ext', 'wrp', 'str', 'trm', 'int', 'whl', 'brk', ...CUS, 'eng', 'trn', ...UNT], false, FRESH ? ['wrp', 'str', 'trm', 'int', 'whl', 'brk', ...CUS, 'eng', 'trn', ...UNT] : ['trm', 'int', 'whl', 'brk', ...CUS, 'eng', 'trn', ...UNT]) + list('details', ['ppr', 'pdt', ...LST, ...PRV, 'agn'], false, [...(DLR ? ['ppr', 'pdt'] : []), ...LST, ...PRV, 'agn']); })();   // (mileage is a dealer's alone. transmission and vin / title / reg: "+" pills too until they're wanted, as the style parts)
   const HOST = o && o.host, shut = o && o.close ? o.close : closeSheet;   // (HOST: drawn inside the car's own card instead of a card over the page, see vedOpen)
   (HOST ? (html, mount) => { HOST.classList.toggle('vauto', AUTO); HOST.innerHTML = html; if (AUTO) { const h = HOST.querySelector('.oneh'); if (h) h.classList.add('otop'); } mount(HOST); fitPlates(HOST); deskControls(HOST); } : openSheet)(`
     <div class="sheet-h ${ed && !FRESH ? 'shrow' : ''}">${FRESH ? 'add details<span class="oopt">optional</span>' : ed && FIX ? 'edit vehicle' : ed ? `edit vehicle${''/* (a dealer's two pills are one word each, "pending" and "sold": with "mark as sold" the row ran past a phone's width, 365px of pills in 312) */}${DLR ? `<button type="button" class="soldbtn pendbtn dpill ${pend ? 'on' : ''}" id="pend" aria-pressed="${pend}" aria-label="mark as pending"><span class="s0">pending</span><span class="s1">pending</span></button>` : ''}<button type="button" class="soldbtn ${DLR ? 'dpill' : ''} ${sold ? 'on' : ''}" id="sold" aria-pressed="${sold}" aria-label="mark as sold"><span class="s0">${DLR ? 'sold' : 'mark as sold'}</span><span class="s1">sold</span></button>` : 'add vehicle'}</div>
     <div class="${FRESH ? 'frhide' : ONE && !ed ? 'onep addp' : 'vtop'}" ${FRESH ? 'hidden' : ''}><input id="vn" class="field" placeholder="year make model (2009 porsche 911 turbo)" value="${esc(r.name || '')}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80">
     ${pickHTML('pext', ONE && ed ? BAS : 'exterior' + (ONE ? BAS : ''), EXT_COLORS, r.paint, '', pname, undefined, ONE ? pW : '', ptsF)}</div>
-    ${ONE ? '' : `<div class="pchips accchips" hidden><button type="button" class="pchip" data-f="int" ${r.interior ? 'hidden' : ''}>+ ${intWord(r.name, r.state, r.plate_style)}</button><button type="button" class="pchip" data-f="str" ${r.accent ? 'hidden' : ''}>+ stripes</button></div>
+    ${ONE ? '' : `<div class="pchips accchips" hidden><button type="button" class="pchip plus" data-f="int" ${r.interior ? 'hidden' : ''}>+ ${intWord(r.name, r.state, r.plate_style)}</button><button type="button" class="pchip plus" data-f="str" ${r.accent ? 'hidden' : ''}>+ stripes</button></div>
     <div class="accfold" data-f="str" ${r.accent ? '' : 'hidden'}>${pickHTML('pacc', 'stripes<button type="button" class="accx" data-f="str">remove</button>', EXT_COLORS, r.accent, '', r.accent_name || '')}</div>
     <div class="accfold" data-f="int" ${r.interior ? '' : 'hidden'}>${pickHTML('pint', intWord(r.name, r.state, r.plate_style) + '<button type="button" class="accx" data-f="int">remove</button>', INT_COLORS, r.interior, '', iname)}</div>`}
     ${OLD ? (() => {   // a dealer's car: its listing (price, miles, stock no., transmission, links, brakes) and wheels, drawn on its card
       const dd = r.dealer || {}, wh = Array.isArray(dd.wheel) && typeof dd.wheel[0] === 'string' ? dd.wheel : null, row = (id, t, val, ph, im) => `<label class="pdate"><span>${t}</span><input id="${id}" class="pin" ${im ? `inputmode="${im}"` : ''} placeholder="${ph}" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(val)}"></label>`;
-      return `<div class="pgh apriv dlrh">listing</div><div class="pgrid">${row('vdp', 'price', r.price ? '$' + moneyTxt(r.price) : '', '$0', 'decimal')}${row('vdm', isCA(r.state) ? 'km' : 'miles', dd.miles != null ? Number(dd.miles).toLocaleString('en-US') : '', '0', 'numeric')}${row('vds', 'stock no.', dd.stock || '', 'optional')}${row('vdt', 'transmission', dd.transmission || '', '6-speed manual')}
+      return `<div class="pgh apriv dlrh">listing</div><div class="pgrid">${row('vdp', 'price', r.price ? '$' + moneyTxt(r.price) : '', '$0', 'decimal')}${row('vdm', KM ? 'km' : 'miles', dd.miles != null ? Number(dd.miles).toLocaleString('en-US') : '', '0', 'numeric')}${row('vds', 'stock no.', dd.stock || '', 'optional')}${row('vdt', 'transmission', dd.transmission || '', '6-speed manual')}
         <label class="pdate"><span>brakes</span><select id="vdk">${[['', 'standard'], ['pccb', 'pccb'], ['s', 'red'], ...BRK_COLORS.filter(c => !['pccb', 'red'].includes(c[0])).map(c => [c[0], c[0]])].map(([k, t]) => `<option value="${k}" ${(dd.brakes || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         ${row('vdu', 'listing link', dd.url || '', 'https://', 'url')}</div>
-        <div class="pchips dwchips"><button type="button" class="pchip" id="dwadd" ${wh ? 'hidden' : ''}>+ wheels</button></div>
+        <div class="pchips dwchips"><button type="button" class="pchip plus" id="dwadd" ${wh ? 'hidden' : ''}>+ wheels</button></div>
         <div class="accfold" data-f="whl" ${wh ? '' : 'hidden'}>${pickHTML('pwhl', 'wheels<button type="button" class="accx" data-f="whl">remove</button>', EXT_COLORS, wh ? wh[0] : '', '', wh ? wh[1] || '' : '')}</div>`; })() : ''}
     ${ed && !FIX ? `${ONE ? '' : pubLine + '<div class="pgrid">' + (sold ? vbRow + priceRow : priceRow + vbRow) + '</div>'}
-    <div class="soldfold" ${sold ? '' : 'hidden'}><div class="pgrid">   <!-- sold date and sold price: there when sold, slide in when "mark as sold" is tapped -->
-      <label class="pdate"><span>${vdot(soldRed)}sold date</span><input id="vso" type="date" value="${esc(r.sold_on || '')}" max="${t}" data-clear="1"></label>${slk ? '' : `<label class="pdate"><span>${vdot(true)}sold price</span><input id="vsp" class="pin" inputmode="decimal" placeholder="$0" autocomplete="off" value="${r.sold_for ? '$' + moneyTxt(r.sold_for) : ''}"></label>`}</div></div>` : dateUp && !FIX ? vbRow : ''}
+    <div class="soldfold" ${sold ? '' : 'hidden'}><div class="pgrid">   ${''/* sold date and sold price: there when sold, slide in when "mark as sold" is tapped */}
+      <label class="pdate"><span>${vdot(soldRed)}sold date</span><input id="vso" type="date" value="${esc(r.sold_on || '')}" max="${t}" data-clear="1"></label>${slk && !spPub0 ? '' : `<div class="pdate spbox"><label for="vsp">${vdot(spRed(spPub0))}<span class="spw">sold </span>price</label><button type="button" class="ptsp ptsflag spflag${spPub0 ? ' on' : ''}" aria-pressed="${spPub0}" aria-label="sold price public"><b>public</b></button><input id="vsp" class="pin" inputmode="decimal" placeholder="$0" autocomplete="off" value="${spAmt0 ? '$' + moneyTxt(spAmt0) : ''}"></div>`}</div></div>` : dateUp && !FIX ? vbRow : ''}
     ${OLD || ONE ? '' : (() => {   // wheels, brakes and transmission (what a dealer's listing has, for anyone's car; mileage is a dealer's alone): each a "+" bubble until it's wanted, then a part of its own
       const sp = r.specs || {}, col = x => Array.isArray(x) && typeof x[0] === 'string' ? x : null, wh = col(sp.wheel), bk = col(sp.brake), rm = k => `<button type="button" class="accx spx" data-s="${k}">remove</button>`;
       const parts = [['whl', 'wheels', !!wh, pickHTML('pswh', 'wheels' + rm('whl'), EXT_COLORS, wh ? wh[0] : '', '', wh ? wh[1] || '' : '')], ['brk', 'brakes', !!bk, pickHTML('psbk', 'brakes' + rm('brk'), EXT_COLORS, bk ? bk[0] : '', '', bk ? bk[1] || '' : '')],
         ['trn', 'transmission', !!sp.transmission, `<div class="pgh sph">transmission${rm('trn')}</div><label class="pdate"><span>transmission</span><input id="vst" class="pin" placeholder="6-speed manual" data-tab autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(sp.transmission || '')}"></label>`]];
-      return `<div class="pchips spchips">${parts.map(([k, t, on]) => `<button type="button" class="pchip" data-s="${k}" ${on ? 'hidden' : ''}>+ ${t}</button>`).join('')}</div>${parts.map(([k, t, on, h]) => `<div class="accfold spfold" data-s="${k}" ${on ? '' : 'hidden'}>${h}</div>`).join('')}`; })()}
+      return `<div class="pchips spchips">${parts.map(([k, t, on]) => `<button type="button" class="pchip plus" data-s="${k}" ${on ? 'hidden' : ''}>+ ${t}</button>`).join('')}</div>${parts.map(([k, t, on, h]) => `<div class="accfold spfold" data-s="${k}" ${on ? '' : 'hidden'}>${h}</div>`).join('')}`; })()}
     ${FIX ? '' : oneHTML}
     <div class="savebar">${ed ? `<button class="primary" id="ok">${FRESH ? 'done' : 'save'}</button>` : `<button class="primary" id="ok">add to garage</button>`}</div>
     ${ed && !FRESH && !FIX ? `<button type="button" class="dellink" id="del">delete</button>` : ''}`, b => {
@@ -182,6 +199,8 @@ function vehSheet(v, o){
     }
     // one menu at a time (ONE): a list of the parts by name, down the card; a name opens its part right under it, and opening one closes the last (its own name closes it too)
     // the accent's kind: plain ("with orange"), the default for a new one, or stripes ("with orange stripes"). an accent saved before there were kinds has no kind and is stripes, as it read
+    let agSel = () => null, agReset = null, agSentV = '';   // (again's pick, when its part is in the editor; agReset: it put back to what's saved; agSentV: the pick last sent)
+    let int2 = () => '', cus2 = () => '', ext2 = () => '';   // (the interior's second color and the custom row's color, when their rows are open: set below) (and the paint's)
     let wh2 = () => '', wh2Name = () => '', whOut = () => '';   // (whOut: the wheels' outline color, a dealer's)   // (a dealer's second wheel color, when its row is open, and the two-color wheels' name: set below)
     let autoSoon = () => {};   // (set below, with the save: what the editor holds is saved a moment after something in it closes)
     let noExt = null, accKind = r.accent && r.accent_kind !== 'accent' ? 'stripes' : 'accent';
@@ -195,8 +214,8 @@ function vehSheet(v, o){
       // editing, the exterior's dots and its square are both in its own part now, under its row, as interior's, stripes', wheels' and brakes' are: the row opens the
       // part on the dots (a basic color) or on the square (a color of its own), the dots' + goes to the square and "basic colors" back, and the row closes it)
       let dots = !P.ext && !AUTO;
-      if (P.ext) { P.ext.append(pe); const ac = document.createElement('div'); ac.className = 'pchips onechips accadd'; ac.hidden = true;
-        ac.innerHTML = '<button type="button" class="pchip" data-pk="str" hidden><span class="chov" data-t="+ accent">+ accent</span></button><button type="button" class="pchip" data-pk="wrp" hidden><span class="chov" data-t="+ wrap">+ wrap</span></button>'; P.ext.append(ac); }   // ("+ accent", under the exterior's dots or square: it opens the accent's own part, and goes once there is one; "+ wrap" beside it, a wrap going over the paint)
+      if (P.ext) { P.ext.prepend(pe); const ac = document.createElement('div'); ac.className = 'pchips onechips accadd'; ac.hidden = true;
+        ac.innerHTML = '<button type="button" class="pchip plus" data-pk="str" hidden><span class="chov" data-t="+ accent">+ accent</span></button><button type="button" class="pchip plus" data-pk="wrp" hidden><span class="chov" data-t="+ wrap">+ wrap</span></button>'; P.ext.append(ac); }   // ("+ accent", under the exterior's dots or square: it opens the accent's own part, and goes once there is one; "+ wrap" beside it, a wrap going over the paint)
       else if (xc) cust.querySelector('.custin').after(xc);   // (adding: pts sits with the square, hex and name)
       if (ed) { ['whl', 'brk', 'trn', 'eng'].forEach(k => { spOn[k] = true; }); } ext.addOn = k => on[k];
       specHook(g('#vn'), g('#vse'), g('#vst'));
@@ -206,6 +225,9 @@ function vehSheet(v, o){
           b.querySelectorAll('.ptsflag[data-sug]').forEach(f => { if (f.classList.contains('on')) return; const pw = progFor(nm.value, f.closest('#pext') ? 'paint' : 'int'); if (f.textContent.trim() !== pw) { f.innerHTML = '<b>' + esc(pw) + '</b>'; f.setAttribute('aria-label', pw); } });
           if (row && row.textContent !== w) row.textContent = w; if (pill && pill.dataset.t !== '+ ' + w) { pill.dataset.t = '+ ' + w; pill.textContent = '+ ' + w; } if (box) box.setAttribute('aria-label', w + ' name'); };
         if (nm) nm.addEventListener('input', say); }
+      // (a person's "unit": its example and its offer follow the name as it is typed, and a number that isn't one of the run's outlines its box)
+      if (!DLR && g('#vdun')) { const nm = g('#vn'), ub = g('#vdun'), bad = () => { const t = nm ? nm.value : r.name, v = ub.value.trim(); ub.closest('.pdate').classList.toggle('bad', !!v && !!unitOf(t) && !unitFit(v, t)); };
+        ub.addEventListener('input', bad); if (nm) nm.addEventListener('input', () => { ub.placeholder = unitEg(nm.value); bad(); purEval(); sync(); }); }
       // the pickers' named colors follow this car's make (14-colors.js, carMake): set now and as the name is typed
       { const vn = g('#vn'); colorMake = carMake(vn ? vn.value : r.name); if (vn) vn.addEventListener('input', () => { colorMake = carMake(vn.value); }); }   // (the engine and transmission examples follow the name: 17v-spec-guess.js)   // (nothing is switched off here: a part that's empty isn't saved)
       { const ip = g('#pint'); if (ip) ip._names = intAll(); }   // (the interior's square searches and lists the interior's own names, not the paints)
@@ -217,28 +239,53 @@ function vehSheet(v, o){
       // (PUR) is worked out only when something is opened or closed (purEval), never while typing: a box doesn't fold under the cursor the moment it gets its first digit
       // (mileage, transmission, vin and title work the same way: open, their box stands in their row's place, with the row's own dot and name in it; a row only once they're
       // filled and closed. only purchase price and purchase date are held out while empty (PIN), the others are a "+" pill then)
-      const PID = {ppr: '#vpr', pdt: '#vb', mil: '#vsm', unt: '#vdun', stk: '#vdst', lnk: '#vdu', trn: '#vst', eng: '#vse', vin: '#vvin', tit: '#vt', reg: '#vr'}, PUR = {}, PIN = DLR ? {} : {ppr: 1, pdt: 1};   // (a dealer's price and purchase date aren't held out as boxes or given the cursor: "+" pills like the rest until they're wanted)   // (registration too: its box, like the date's, in its row's place while its calendar is up)
+      const PID = {ppr: '#vpr', pdt: '#vb', mil: '#vsm', unt: '#vdun', stk: '#vdst', lnk: '#vdu', trn: '#vst', eng: '#vse', vin: '#vvin', tit: '#vt', reg: '#vr', agn: '#vag'}, PUR = {}, PIN = DLR ? {} : {ppr: 1, pdt: 1};   // (a dealer's price and purchase date aren't held out as boxes or given the cursor: "+" pills like the rest until they're wanted)   // (registration too: its box, like the date's, in its row's place while its calendar is up)
       const pinK = k => !!(HOST && ed && PIN[k] && P[k]) && !val(PID[k]);
-      const purEval = () => { for (const k in PID) PUR[k] = !!P[k] && (HOST && ed ? pinK(k) || cur === k : cur === k); };
+      const unOff = () => !DLR && !unitOf(g('#vn') ? g('#vn').value : r.name);   // (a person's car whose name isn't a numbered car's: no unit row, box or pill)
+      const purEval = () => { for (const k in PID) PUR[k] = !!P[k] && (HOST && ed ? pinK(k) || cur === k : cur === k); if (PUR.unt && unOff()) PUR.unt = false; };
       // (a box right after another box (purchase price and date both empty, and registration's under them): 12px between them, see .oafter in the css)
       const oafter = () => b.querySelectorAll('.onelist').forEach(l => { let prev = null; [...l.children].forEach(e => { if (e.hidden || e.classList.contains('mghost')) return; e.classList.toggle('oafter', !!prev && e.classList.contains('onep') && prev.classList.contains('onep') && !!PID[e.dataset.k] && !!PID[prev.dataset.k]);
         if (e.classList.contains('onechips')) e.classList.toggle('pbox', !!prev && (prev.classList.contains('onep') || prev.classList.contains('onerow')) && !!PID[prev.dataset.k]); prev = e; }); });   // (pbox: the pills under a detail's grey box, held out empty or being typed in: see the css)   // (and under a detail's filled row, which its box stands in place of: the pills stay where they are as the box opens and shuts)
+      // again (a dealer's "alumni", 17t-again.js): the entry before this one. its "+" pill is offered only while an earlier entry is likely (agCands); the open
+      // "details" heading pressed offers it with every sold vehicle the rules allow, for one renamed, repainted or with details missing, and pressed again takes that back.
+      // the choices are made from what the editor holds now (its name, colors, transmission, miles, purchase date and vin), and again whenever those change; a link already
+      // saved is always one of them, whatever the details say now. "none" takes it off. nothing is ever picked for the owner, even where one entry is the only choice
+      const agBox = g('#vag'), ag0 = typeof r.again === 'string' ? r.again : ''; let agAll = false, agK = '', agL = [], agV = ag0;   // (agV: the pick, kept apart from the box, whose choices are made again)
+      const agCur = () => { const nm = g('#vn') ? g('#vn').value : r.name || '', vb = g('#vb') ? g('#vb').value : r.bought || '', mt = DLR && g('#vsm') ? parseAmt(g('#vsm').value) : null;
+        return {id: v.id, name: nm, dlr: DLR, ext: agColorKey(agNamed(ext.pts(), ext(), [EXT_COLORS], nm.toLowerCase())), int: agColorKey(agNamed(int.pts(), int(), [INT_COLORS, EXT_COLORS], nm.toLowerCase())),
+          trn: agKey(g('#vst') ? g('#vst').value : ''), mi: mt == null ? null : Math.round(mt / 100), bought: ISO_RE.test(vb) ? vb : '', vin: agVinOf(g('#vvin') ? g('#vvin').value : r.vin)}; };
+      const agFill = () => { if (!agBox) return [];
+        const c = agCur(), nk = agKey(c.name), list = agCands(c, agAll), have = new Set(list.map(x => x.id)), vs = (S.g && S.g.vehicles) || [];
+        const keep = [...new Set([agV, ag0])].filter(id => id && !have.has(id)).map(id => vs.find(x => x.id === id)).filter(Boolean), all = [...keep, ...list];
+        const t = all.map(x => [x.id, agText(x, nk)]), k = JSON.stringify(t);
+        const fresh = k !== agK; if (fresh) { agK = k; agBox.innerHTML = '<option value="">none</option>' + t.map(([id, w]) => `<option value="${esc(id)}">${esc(w)}</option>`).join(''); }
+        const want = all.some(x => x.id === agV) ? agV : ''; if (fresh || agBox.value !== want) { agBox.value = want; if (agBox._show) agBox._show(); }
+        return agL = list; };
+      const agStale = () => { const id = agBox ? agV : '', x = id && ((S.g && S.g.vehicles) || []).find(y => y.id === id); return !!x && x.status !== 'sold'; };   // (linked to an entry that isn't marked sold now)
+      if (agBox) { agSel = () => agV; agReset = id => { agV = id; agK = ''; sync(); };
+        const nm = g('#vn'), vb = g('#vb'), vv = g('#vvin'); if (nm) nm.addEventListener('input', () => sync()); if (vv) vv.addEventListener('input', () => sync()); if (vb) vb.addEventListener('change', () => sync());
+        agBox.addEventListener('change', () => { agV = agBox.value; sync(); autoSoon(); }); }
+      const agFlip = () => { if (!agBox || (agAll ? cur === 'agn' || !!agV : !agCands(agCur(), true).length)) return; morph(() => { agAll = !agAll; agK = ''; }); };
       const sync = () => { if (!HOST && !pe.isConnected) return;   // (the card has gone)
+        agFill();
         for (const k in PID) { const r = chip(k); if (!P[k] || !r) continue; P[k].hidden = !PUR[k]; r.hidden = !!PUR[k]; r.classList.toggle('on', !!PUR[k]); }   // (!!: toggle with no second word flips the class, and a part not yet worked out is undefined)   // (its box in place of its row)
-        const c = {ext: ext(), wrp: swrp ? swrp() : '', int: int(), str: acc(), trm: strm(), whl: swh(), brk: sbk()}, has = Object.assign({ppr: val('#vpr'), pdt: val('#vb'), mil: val('#vsm'), unt: val('#vdun'), stk: val('#vdst'), lnk: val('#vdu'), trn: val('#vst'), eng: val('#vse'), cus: val('#vdxk') && val('#vdxv'), prv: val('#vvin') || val('#vt') || val('#vr'), vin: val('#vvin'), tit: val('#vt'), reg: val('#vr')}, c);
+        const c = {ext: ext(), wrp: swrp ? swrp() : '', int: int(), str: acc(), trm: strm(), whl: swh(), brk: sbk()}, has = Object.assign({ppr: val('#vpr'), pdt: val('#vb'), mil: val('#vsm'), unt: val('#vdun'), stk: val('#vdst'), lnk: val('#vdu'), trn: val('#vst'), eng: val('#vse'), cus: val('#vdxk') && val('#vdxv'), prv: val('#vvin') || val('#vt') || val('#vr'), vin: val('#vvin'), tit: val('#vt'), reg: val('#vr'), agn: !!agBox && !!agV}, c);
         if (!c.int && int && int.pts()) has.int = true; if (!c.whl && swh && swh.pts()) has.whl = true;   // (an interior or wheels known only by name, from a csv: a row of its own, the name with no dot)
         const dotN = h => ([...EXT_COLORS, ...BRK_COLORS].find(x => x[1] === hex6(h)) || [])[0] || '';   // (a basic dot with no name of its own reads by the dot's name)
-        const says = {ext: ed ? (own() ? ext.pts() || hex6(ext()) : ext.pts() || dotN(ext())) : '',   /* (a basic dot's exterior says its name too, "black", as wheels and the rest do; it was the dot alone) */ int: c.int || has.int ? int.pts() : '', str: c.str ? acc.pts() || dotN(c.str) : '', trm: c.trm ? strm.pts() || dotN(c.trm) : '', wrp: c.wrp ? swrp.pts() || dotN(c.wrp) : '', whl: c.whl ? (wh2() || whOut() ? wh2Name() : swh.pts() || dotN(c.whl)) : has.whl ? swh.pts() : '', brk: c.brk ? (pm => pm && dotN(c.brk) === pm[1] ? 'pccb · ' + pm[1] : sbk.pts() || dotN(c.brk))(DLR ? String((r.dealer || {}).brakes || '').match(/^pccb ([a-z]+)$/) : null) : '', ppr: txt('#vpr'), pdt: ISO_RE.test(txt('#vb')) ? dFmt(txt('#vb')) : '', mil: txt('#vsm') && isCA(r.state) ? txt('#vsm') + ' km' : txt('#vsm'), trn: txt('#vst').toLowerCase(), eng: txt('#vse').toLowerCase(), cus: txt('#vdxk') && txt('#vdxv') ? (txt('#vdxk') + ' · ' + txt('#vdxv')).toLowerCase() : '', unt: txt('#vdun'), stk: txt('#vdst'), lnk: txt('#vdu').replace(/^https?:\/\/(www\.)?/i, '').split('/')[0].toLowerCase(),
+        const says = {ext: ed ? (own() ? ext.pts() || hex6(ext()) : ext.pts() || dotN(ext())) : '',   /* (a basic dot's exterior says its name too, "black", as wheels and the rest do; it was the dot alone) */ int: c.int || has.int ? int.pts() : '', str: c.str ? acc.pts() || dotN(c.str) : '', trm: c.trm ? strm.pts() || dotN(c.trm) : '', wrp: c.wrp ? swrp.pts() || dotN(c.wrp) : '', whl: c.whl ? (wh2() || whOut() ? wh2Name() : swh.pts() || dotN(c.whl)) : has.whl ? swh.pts() : '', brk: c.brk ? (pm => pm && dotN(c.brk) === pm[1] ? 'pccb · ' + pm[1] : sbk.pts() || dotN(c.brk))(DLR ? String((r.dealer || {}).brakes || '').match(/^pccb ([a-z]+)$/) : null) : '', ppr: txt('#vpr'), pdt: ISO_RE.test(txt('#vb')) ? dFmt(txt('#vb')) : '', mil: txt('#vsm') && KM ? txt('#vsm') + ' km' : txt('#vsm'), trn: txt('#vst').toLowerCase(), eng: txt('#vse').toLowerCase(), cus: txt('#vdxk') && txt('#vdxv') ? (txt('#vdxk') + ' · ' + txt('#vdxv')).toLowerCase() : '', unt: DLR ? txt('#vdun') : unitFit(txt('#vdun'), g('#vn') ? g('#vn').value : r.name) || txt('#vdun'), stk: txt('#vdst'), lnk: txt('#vdu').replace(/^https?:\/\/(www\.)?/i, '').split('/')[0].toLowerCase(),
           prv: [txt('#vvin'), txt('#vt')].filter(Boolean).map(x => '<span class="cap">*' + esc(x.toUpperCase().slice(-4)) + '</span>').concat(ISO_RE.test(txt('#vr')) ? [dFmt(txt('#vr'))] : []).join(' · '),
-          vin: txt('#vvin') ? '<span class="cap">*' + esc(txt('#vvin').toUpperCase().slice(-4)) + '</span>' : '', tit: txt('#vt') ? '<span class="cap">*' + esc(txt('#vt').toUpperCase().slice(-4)) + '</span>' : '', reg: ISO_RE.test(txt('#vr')) ? dFmt(txt('#vr')) : ''};   // (vin and title no by their last 4 after one *, in capitals, then the registration's date)
-        for (const k in has) { const ch = chip(k); if (!ch) continue; const d = ch.querySelector('.orv i'); ch.classList.toggle('has', !!has[k]); d.hidden = !c[k]; if (c[k]) d.style.background = k === 'whl' && wh2() ? `linear-gradient(to right, ${c[k]} 50%, ${wh2()} 50%)` : c[k]; if (k === 'whl') d.style.boxShadow = c[k] && whOut() ? `inset 0 0 0 1px ${whOut()}` : ''; const sm = ch.querySelector('small'); if (k === 'vin' || k === 'tit') sm.innerHTML = says[k] || (has[k] || cur === k ? '' : '+'); else if (k === 'prv') { sm.innerHTML = says[k] || (has[k] || cur === k ? '' : '+');
+          vin: txt('#vvin') ? '<span class="cap">*' + esc(txt('#vvin').toUpperCase().slice(-4)) + '</span>' : '', tit: txt('#vt') ? '<span class="cap">*' + esc(txt('#vt').toUpperCase().slice(-4)) + '</span>' : '', reg: ISO_RE.test(txt('#vr')) ? dFmt(txt('#vr')) : '',
+          agn: agBox && agV && agBox.value === agV ? (agBox.options[agBox.selectedIndex] || {}).text || '' : ''};   // (the entry picked, as its list says it)   // (vin and title no by their last 4 after one *, in capitals, then the registration's date)
+        for (const k in has) { const ch = chip(k); if (!ch) continue; const d = ch.querySelector('.orv i'); ch.classList.toggle('has', !!has[k]); d.hidden = !c[k]; if (c[k]) d.style.background = k === 'whl' && wh2() ? `linear-gradient(to right, ${c[k]} 50%, ${wh2()} 50%)` : k === 'int' && int2() ? `linear-gradient(to right, ${c[k]} 50%, ${int2()} 50%)` : k === 'ext' ? (t2 => t2 ? `linear-gradient(${t2[0]} 50%, ${t2[1]} 50%)` : c[k])(paintTwo({mk: colorMake, paint: c[k], paint2: ext2(), paintName: progStrip(ext.pts() || '', g('#vn') ? g('#vn').value : r.name)})) : c[k]; if (k === 'cus') { const h = has.cus ? cus2() : ''; d.hidden = !h; if (h) d.style.background = h; } if (k === 'whl') d.style.boxShadow = c[k] && whOut() ? `inset 0 0 0 1px ${whOut()}` : ''; const sm = ch.querySelector('small'); if (k === 'vin' || k === 'tit') sm.innerHTML = says[k] || (has[k] || cur === k ? '' : '+'); else if (k === 'prv') { sm.innerHTML = says[k] || (has[k] || cur === k ? '' : '+');
             // (when its words don't fit beside the name (a phone), the name reads "vin, title, reg", the card's own word for it)
             prvFit(); } else sm.textContent = says[k] || (has[k] || cur === k ? '' : '+');
           const rmb = P[k] && P[k].querySelector('[data-r]'); if (rmb) rmb.hidden = !has[k]; }
         { const bd = chip('brk') && chip('brk').querySelector('.orv i'); if (bd && !bd.firstChild) { bd.classList.add('half'); bd.innerHTML = '<svg viewBox="0 0 8 16" width="8" height="16" aria-hidden="true"><path d="M8 0A8 8 0 0 0 8 16Z"/></svg>'; } }   // (the brakes' half dot drawn as the card's is, see the css)
-        b.querySelectorAll('.onechips').forEach(pills => { let n = 0; pills.querySelectorAll('.pchip').forEach(x => { const k = x.dataset.pk, row = chip(k), isRow = !!has[k] || cur === k, off = (k === 'trm' && (!c.str || accKind !== 'stripes')) || (k === 'cus' && !!has.brk) || (k === 'brk' && DLR && !!has.cus);   // (a dealer's custom row and brakes share one place on the card: while one is there, the other's pill isn't offered)   // ("+ stripe trim" only while the car has stripes)
+        b.querySelectorAll('.onechips').forEach(pills => { let n = 0; pills.querySelectorAll('.pchip').forEach(x => { const k = x.dataset.pk, row = chip(k), isRow = !!has[k] || cur === k, off = (k === 'trm' && (!c.str || accKind !== 'stripes')) || (k === 'cus' && !!has.brk) || (k === 'brk' && DLR && !!has.cus) || (k === 'unt' && unOff()) || (k === 'agn' && !agL.length && !has.agn);   // (again's pill only while an earlier entry is offered; its row whenever one is linked)   // (a dealer's custom row and brakes share one place on the card: while one is there, the other's pill isn't offered)   // ("+ stripe trim" only while the car has stripes)
           if (row) row.hidden = !isRow || !!PUR[k] || off; x.hidden = isRow || off; if (!isRow && !off) n++; }); pills.hidden = !n; });   // (style's pills and details')
         for (const k in NB) { NB[k].box.hidden = !!(NB[k].el._slide && NB[k].el._slide.on()); NB[k].paint(); }
+        { const w = P.ext && P.ext.querySelector('.wh2.ext2'); if (w) w.hidden = !paintTwoName(ext.pts()); }
+        if (agBox) { const bad = agStale(), ch = chip('agn'); if (ch) ch.classList.toggle('agbad', bad); agBox.closest('.pdate').classList.toggle('bad', bad); }   // (linked to an entry that isn't sold now: said, not taken off)   // (the paint's second color is offered only while its name is two colors' names: a two-tone stays quiet)
         ext.flagPaint(); int.flagPaint();   // (the pills wear the colors as they are now, the exterior's the stripes' too)   // ("remove" only when there's something to remove)
         if (ext()) b.querySelectorAll('.hexrow.bad').forEach(x => x.classList.remove('bad'));
         // an open part's "remove" (and "basic colors") sit on its own row's line, 12px after its name, instead of taking a line of their own under it
@@ -375,7 +422,9 @@ function vehSheet(v, o){
       // registration: pressed (its pill or its row), its grey box stands in its row's place (as the other details' do) and its calendar comes up under the box's date;
       // the box folds back to its row (or its pill, with no date) when the calendar goes. its hidden date box is what the calendar fills and what's saved
       // (purchase date too: pressed, its box comes up with its calendar already open, not a second press on the date)
-      const ROWCAL = k => (k === 'reg' || k === 'pdt') && !!P[k] && !!P[k].querySelector('.dbtn'); let calBusy = false;
+      // (again on a computer too: its box comes up with the site's list of the earlier entries already open, and folds back when the list goes. a phone's own picker
+      // opens from its box, as the state's does)
+      const ROWCAL = k => (k === 'reg' || k === 'pdt' || k === 'agn') && !!P[k] && !!P[k].querySelector('.dbtn'); let calBusy = false;
       const rowCal = k => { const d = P[k].querySelector('.dbtn'); d._at = null; d._shut = () => { if (!calBusy && cur === k) morph(() => open0(k, true, true)); };
         // (opened a frame later: the list has just changed size, and an editor scrolled down gets its scroll put back inside it then, a scroll that would close a calendar already up)
         requestAnimationFrame(() => requestAnimationFrame(() => { if (cur === k && d.isConnected && d.getAttribute('aria-expanded') !== 'true') d.click(); })); };
@@ -401,7 +450,7 @@ function vehSheet(v, o){
         if (was) autoSoon(); };   // (what was open has closed, a detail back in its row or a color's part: saved, see auto)   // (after the list is as it will be: the calendar is placed under the row's own place, not where it's sliding from)
       // "style" and "details" take turns (in a car's card): the one holding the part being edited is open, the other folds to its name with a + at the right.
       // pressing a folded one opens it and folds the other, closing what was open there. before anything has been opened, both are open
-      const secOf = k => ['ext', 'wrp', 'int', 'str', 'trm', 'whl', 'brk', 'cus', 'trn', 'eng'].includes(k) ? 'spec' : 'details'; let sec = '';
+      const secOf = k => ['ext', 'wrp', 'int', 'str', 'trm', 'whl', 'brk', 'cus', 'trn', 'eng', ...(DLR ? [] : ['unt'])].includes(k) ? 'spec' : 'details'; let sec = '';   // (a person's unit is one of the specs)
       // (style and details are open at the same time where they fit; only where they don't, a phone or a smaller computer screen, does the + close the other
       // group: both stay open whenever the editor holds them both, with whatever is open in them, inside its room (vedRoom: the card down to its place over the tab bar),
       // measured each time something opens or closes; only when they don't fit does the one being used fold the other)
@@ -411,7 +460,8 @@ function vehSheet(v, o){
         if (room) s = HOST.scrollHeight <= room + .5 ? '' : s || 'spec';   // (with neither chosen yet the first one is the one kept open when they don't fit, not both)
         apply(s); };
       if (HOST && ed) HOST._secFit = secSync;   // (first drawn before it's in the card, where nothing can be measured: vedOpen calls this once it's there, before it opens)
-      if (HOST && ed) b.querySelectorAll('.pgh.oneh[data-sec]').forEach(h => { const go = () => { if (!h.classList.contains('shut')) return; morph(() => { if (cur) open0(cur, true, true); sec = h.dataset.sec; secSync(); }); };
+      // (the "details" heading pressed while it's open: again's pill with every sold vehicle the rules allow, see agFlip)
+      if (HOST && ed) b.querySelectorAll('.pgh.oneh[data-sec]').forEach(h => { const go = () => { if (!h.classList.contains('shut')) { if (h.dataset.sec === 'details') agFlip(); return; } morph(() => { if (cur) open0(cur, true, true); sec = h.dataset.sec; secSync(); }); };
         h.onclick = go; h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
       b.querySelectorAll('.onerow').forEach(x => { x.onclick = () => open(x.dataset.k); });
       b.querySelectorAll('.onechips .pchip').forEach(x => { const k = x.dataset.pk, go = () => open(k); x.onclick = ['vin', 'tit', 'reg'].includes(k) ? keyAsk(go) : go; });
@@ -440,6 +490,20 @@ function vehSheet(v, o){
             m.innerHTML = hits.map(c => `<button type="button" class="pchip" data-c="${hex6(c[1])}" data-n="${esc(c[0])}"><i style="background:${hex6(c[1])}"></i>${esc(c[0])}</button>`).join(''); m.hidden = !hits.length; };
           m.onclick = e => { const c = e.target.closest('.pchip'); if (!c) return; inp.value = c.dataset.n; m.hidden = true; m.innerHTML = ''; set(x, c.dataset.c); sync(); autoSoon(); };
           r.querySelector('.whxrm').addEventListener('click', () => { inp.value = ''; m.hidden = true; m.innerHTML = ''; }); }); } }
+      // (an interior's second color and a custom row's color: the second-color row's own workings, one row each. on: whether the part has what the color goes with)
+      { const second = (w, on, pool) => { if (!w) return () => ''; const chips = w.querySelector('.wh2chips'), row = w.querySelector('.wh2row'), inp = row.querySelector('.whin input'), m = row.querySelector('.whm');
+          const set = h => { row.dataset.v = h; row.querySelector('.whsw').style.background = h || ''; }, pills = () => { chips.hidden = !row.hidden; chips.querySelector('.pchip').hidden = !row.hidden; };
+          chips.onclick = e => { if (e.target.closest('.pchip')) morph(() => { row.hidden = false; pills(); }); };
+          row.querySelector('.whxrm').onclick = e => { e.preventDefault(); morph(() => { set(''); row.hidden = true; inp.value = ''; m.hidden = true; m.innerHTML = ''; pills(); sync(); }); autoSoon(); };
+          inp.oninput = () => { const t = inp.value.trim().toLowerCase(), h = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/.test(t) ? hex6(t[0] === '#' ? t : '#' + t) : '';
+            if (h) { m.hidden = true; m.innerHTML = ''; set(h); sync(); autoSoon(); return; }
+            const all = pool(), seen = new Set(), hits = t.length < 2 ? [] : [...all.filter(c => c[0].startsWith(t)), ...all.filter(c => c[0].includes(t))].filter(c => hex6(c[1]) && !seen.has(c[0]) && seen.add(c[0])).slice(0, 6);
+            m.innerHTML = hits.map(c => `<button type="button" class="pchip" data-c="${hex6(c[1])}" data-n="${esc(c[0])}"><i style="background:${hex6(c[1])}"></i>${esc(c[0])}</button>`).join(''); m.hidden = !hits.length; };
+          m.onclick = e => { const c = e.target.closest('.pchip'); if (!c) return; inp.value = c.dataset.n; m.hidden = true; m.innerHTML = ''; set(c.dataset.c); sync(); autoSoon(); };
+          return () => !row.hidden && on() ? row.dataset.v || '' : ''; };
+        int2 = second(P.int && P.int.querySelector('.wh2'), () => !!int(), () => [...intAll(), ...INT_COLORS, ...ptsAll(), ...EXT_COLORS]);
+        cus2 = second(P.cus && P.cus.querySelector('.wh2'), () => !!(g('#vdxk') && g('#vdxk').value.trim() && g('#vdxv').value.trim()), () => [...ptsAll(), ...EXT_COLORS, ...intAll()]);
+        ext2 = second(P.ext && P.ext.querySelector('.wh2.ext2'), () => !!ext() && !!paintTwoName(ext.pts()), () => [...ptsAll(), ...EXT_COLORS]); }   // (the paint's second color: only beside a first, and only while the name is two colors' names)
       if (HOST && ed && DLR) { const k = {wheels: 'whl', brakes: 'brk', interior: 'int', transmission: 'trn', miles: 'mil', paint: 'ext'}[((r.dealer || {}).needs || [])[0]];
         if (k && P[k]) { open(k, !DESK(), !DESK()); requestAnimationFrame(() => { if (cur === k) sync(); }); setTimeout(() => { if (cur === k) sync(); }, VEH_MS + 60); }   // (opened as the editor opens: its "remove" placed again once the card is laid out, 12px after the row's name; it sat over the name)
         else morph(() => { sec = 'spec'; secSync(); }); }
@@ -517,8 +581,10 @@ function vehSheet(v, o){
         // keep it simple: a pccb in another color is the colors' own +, named "pccb <its color>" by hand (one saved that way before shows just so)
         if (k === 'brk') { const sw = el.querySelector('.cswatch'), ds = sw ? [...sw.querySelectorAll('.cs:not(.add)')] : [], add0 = sw && sw.querySelector('.cs.add'); if (ds[1] && add0 && !sw.querySelector('.csdiv')) {
           ds[0].insertAdjacentHTML('afterend', '<i class="csdiv" aria-hidden="true"></i>'); ds[1].insertAdjacentHTML('afterend', '<i class="csdiv" aria-hidden="true"></i>');
-          ds.slice(2).concat(add0).forEach(d => d.classList.add('brk2'));
-          sw.insertAdjacentHTML('beforeend', `<small class="csl" aria-hidden="true">${esc(ds[0].title)}</small><small class="csl csl2" aria-hidden="true">${esc(ds[1].title)}</small>`); } }
+          ds.slice(2).concat(add0).forEach(d => d.classList.add('brk2')); ds.slice(0, 2).forEach(d => d.classList.add('brk0'));
+          sw.insertAdjacentHTML('beforeend', `<small class="csl" aria-hidden="true">${esc(ds[0].title)}</small><small class="csl csl2" aria-hidden="true">${esc(ds[1].title)}</small>`);
+          // (pscb and pccb are porsche's own brakes: their dots show for a porsche, as the name is typed too, or where one is already the car's)
+          const vn = g('#vn'), own = () => el.classList.toggle('nopc', !!carMake(vn ? vn.value : r.name) && !sw.querySelector('.brk0.on')); own(); if (vn) vn.addEventListener('input', own); } }
         const what = {int: intWord((g('#vn') || {}).value, r.state, r.plate_style), str: 'accent', trm: 'stripe trim', wrp: 'wrap', whl: 'wheels', brk: 'brakes'}[k] + ' name', dot = h => dots.find(c => c[1] === h), box = document.createElement('div'); box.className = 'ptsbox dotn';
         box.innerHTML = `<input class="ptsin" placeholder="" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" aria-label="${what}">${k === 'int' || k === 'str' ? `<button type="button" class="ptsp ptsflag" hidden aria-label="${esc(k === 'int' ? iW : aW)}"${(k === 'int' ? iW0 : aW0) ? '' : ' data-sug="1"'}><b>${esc(k === 'int' ? iW : aW)}</b></button>` : ''}`;
         el.querySelector('.cswatch').after(box);
@@ -591,27 +657,44 @@ function vehSheet(v, o){
     // picked. the card's own top, over the editor, is drawn again from what was saved (vedPatch), so it shows the car as it will be. the green pill reads "done" and only
     // closes; a press off the card closes too, and neither loses anything. "mark as sold" still waits for the editor to close, and a delete is still its own two presses
     const wasSold = sold, rawNow = () => ed ? ((HOST && findVeh(v.id)) || v).raw : null;   // (the car as it's saved now: each save here changes it)
-    const gather = (quiet, fin) => {   // (quiet: nothing is outlined or scrolled to for what's missing. fin: the editor is closing)
+    // what this editor's sold price and private fields go from (B): the car as it opened, then what this editor last sent of them, and the server's sold price when
+    // a change of it was left out. a save sends of those only what differs from B, and names B's sold price mark (srev): made over an older copy than the server's, it is left
+    // out, never undoing what another device changed meanwhile (making public again a price made private there, say), and what wasn't changed here isn't sent at all
+    const B = {tag: ed ? v.raw.sold_tag || '' : '', pub: spPub0, amt: spAmt0 == null ? null : spAmt0, vin: String(r.vin || '').trim().toUpperCase(), title: String(r.title || '').toUpperCase(), reg: r.reg_expires || ''};
+    // (the "public" pill: on or off, and turned, its dot with it. quiet: set to what's saved, with no fade)
+    const spPub = () => !!(g('.spflag') && g('.spflag').classList.contains('on'));
+    const spSet = (on, quiet) => { const pb = g('.spflag'); if (!pb) return; if (!quiet) { pb.classList.add('tg'); clearTimeout(pb._tg); pb._tg = setTimeout(() => pb.classList.remove('tg'), 270); }
+      pb.classList.toggle('on', on); pb.setAttribute('aria-pressed', on); const d = g('#vsp') && g('#vsp').closest('.pdate').querySelector('.vis'), red = spRed(on); if (d) { d.classList.toggle('r', red); d.classList.toggle('g', !red); d.title = red ? 'only you' : 'others see it'; } };
+    const gather = (quiet, fin, open) => {   // (quiet: nothing is outlined or scrolled to for what's missing. fin: the editor is closing. open: what it opens with, a vehicle with no color yet too)
       const name = lc(g('#vn').value.trim());
       if (!name) { g('#vn').classList.add('bad'); if (!quiet) g('#vn').focus(); return null; }
-      if (!ext()) {
+      // (a dealer's car saved with a color's name and no color: the color the lists now have for exactly that name goes with the next save (nameHex). only where
+      // there is none: a color picked or saved before is never changed. what's gathered as the editor opens has it too, so opening and closing sends nothing)
+      const extFill = !ext() && DLR ? nameHex('e', ext.pts(), name) : '';
+      if (!ext() && !extFill && !open) {
         if (quiet) return null;
         if (noExt) { noExt(); return null; }
         const hr = sheet.classList.contains('sidemode') && document.querySelector('#side .sx .hexrow');   // (no dots in the middle card: the custom card's hex box gets the outline)
         if (hr) { hr.classList.add('bad'); return null; }
         g('#pext').classList.add('bad'); g('#pext').scrollIntoView({block: 'center', behavior: 'smooth'}); return null; }
-      const f = {name, paint: ext(), paint_name: ext.pts() ? (n => (w => w ? w + ' ' + n.slice(0, 59 - w.length) : n)(ext.flagOn() ? ext.flagWord() : progSplit(ext.pts(), name)[0]))(progStrip(ext.pts(), name)) : null};   // (the flag's word and its space keep the stored name inside its 60)
+      const f = {name, paint: ext() || extFill, paint_name: ext.pts() ? (n => (w => w ? w + ' ' + n.slice(0, 59 - w.length) : n)(ext.flagOn() ? ext.flagWord() : progSplit(ext.pts(), name)[0]))(progStrip(ext.pts(), name)) : null};   // (the flag's word and its space keep the stored name inside its 60)
       { const on = ext.addOn('str') && !!acc(); f.accent = on ? acc() : null; f.accent_name = on && acc.pts() ? (n => (w => w ? w + ' ' + n.slice(0, 59 - w.length) : n)(acc.flagOn() ? acc.flagWord() : progSplit(acc.pts(), name)[0]))(progStrip(acc.pts(), name)) : null;   /* (a name that already starts with the pill's word keeps it once) */ f.accent_kind = on ? accKind : null;
         const t = on && accKind === 'stripes' && strm() ? strm() : null; f.trim = t; f.trim_name = t ? (strm.pts() || (EXT_COLORS.find(c => c[1] === t.toLowerCase()) || [])[0] || '').toLowerCase() || null : null; }
       if (ONE && g('#pwrp')) { const w = swrp() || null; f.wrap = w; f.wrap_name = w ? (swrp.pts() || (EXT_COLORS.find(c => c[1] === w.toLowerCase()) || [])[0] || '').toLowerCase().slice(0, 60) || null : null; }   // (the wrap: its color and name; removed, both empty)   // (the trim goes with the stripes: none without them)
-      { const on = ext.addOn('int') && (!!int() || (DLR && !!int.pts())); f.interior = on ? int() || colorWord(progStrip(int.pts(), name), INT_COLORS, EXT_COLORS) || null : null;   /* (a name with no color picked: its color word's dot, "black" in "black nappa leather") */ f.interior_name = on && int.pts() ?   /* (a dealer's interior known only by name keeps it) */ (n => (w => w ? w + ' ' + n.slice(0, 59 - w.length) : n)(int.flagOn() ? int.flagWord() : progSplit(int.pts(), name)[0]))(progStrip(int.pts(), name)) : null; }
+      { const on = ext.addOn('int') && (!!int() || (DLR && !!int.pts())); f.interior = on ? int() || (DLR ? nameHex('i', int.pts(), name) : '') || colorWord(progStrip(int.pts(), name), INT_COLORS, EXT_COLORS) || null : null;   /* (a name with no color picked: its color word's dot, "black" in "black nappa leather") */ f.interior_name = on && int.pts() ?   /* (a dealer's interior known only by name keeps it) */ (n => (w => w ? w + ' ' + n.slice(0, 59 - w.length) : n)(int.flagOn() ? int.flagWord() : progSplit(int.pts(), name)[0]))(progStrip(int.pts(), name)) : null;
+        f.interior2 = on && int() && int2() ? int2() : null; }   // (the second color, only beside a first: always sent, so one taken off is cleared)
+      if (b.querySelector('.wh2.ext2')) f.paint2 = f.paint && paintTwoName(ext.pts()) && ext2() ? ext2() : null;   // (the paint's second color: sent whenever its row is in the editor, so one taken off, or a name no longer two colors', clears it)
       // sold date: the day it's marked sold; on a vehicle already sold, whatever the sold date box says
       if (ed) { f.status = sold ? 'sold' : pend ? 'pending' : 'active'; f.sold_on = !sold ? null : g('#vso').value || null; }   // (a cleared sold date stays cleared: marking sold fills in today itself, see #sold)
-      // sold price: saved with the vehicle (only you get it back; nothing shows it yet)
-      const sc = {};   // (the four private fields changed here: they are locked below, never sent in the clear)
-      if (sold && g('#vsp')) { const sp = parseAmt(g('#vsp').value); sc.sold_for = sp == null ? null : sp / 100; }
+      // sold price: public (the "public" pill on: sold_pub, which anyone who can see the car sees) or private (sold_for, one of the four private fields locked below)
+      // (sold_pub is sent only when the sold price changes, public or private: each change counts one (the server's applyOps), so a save of anything else never does.
+      // spS: the price as the editor holds it, for the save's signature, which mustn't change once the save lands)
+      const sc = {}, sa = {};   // (the four private fields: sc the ones changed here, from B, locked below and never sent in the clear; sa all of them, for the save's signature)
+      let spS = null, spTo;
+      if (sold && g('#vsp')) { const sp = parseAmt(g('#vsp').value), val = sp == null ? null : sp / 100, pub = spPub() && val != null; spS = [pub, val]; sa.sold_for = pub ? null : val;
+        if (pub !== B.pub || cents(val) !== cents(B.amt)) { spTo = pub ? val : null; sc.sold_for = sa.sold_for; } }
       // (saving as it goes: "mark as sold" pressed, or pressed off, isn't part of it. the car stays as it was, sold or not, until the editor closes)
-      if (!fin && ed && sold !== wasSold) { const R = rawNow(); f.status = wasSold ? 'sold' : pend ? 'pending' : 'active'; f.sold_on = wasSold ? R.sold_on || null : null; delete sc.sold_for; }
+      if (!fin && ed && sold !== wasSold) { const R = rawNow(); f.status = wasSold ? 'sold' : pend ? 'pending' : 'active'; f.sold_on = wasSold ? R.sold_on || null : null; delete sc.sold_for; delete sa.sold_for; spS = null; spTo = undefined; }
       if (OLD) {   // (the listing's details; price is the car's own price field)
         const pr = parseAmt(g('#vdp').value), mi = parseAmt(g('#vdm').value), wf = b.querySelector('.accfold[data-f="whl"]'), wc = !wf.hidden && whl() ? whl() : '';
         f.price = pr == null ? null : pr / 100;
@@ -619,15 +702,19 @@ function vehSheet(v, o){
           brakes: g('#vdk').value, wheel: wc ? [wc, (whl.pts() || '').toLowerCase()] : null};
       }
       if (!OLD) {   // (the specs that are open and filled in; a part that was removed, or left empty, isn't kept)
-        const pc = (on, pk) => on && (pk() || (DLR && pk.pts())) ? [pk() || '', (pk.pts() || (EXT_COLORS.find(c => c[1] === (pk() || '').toLowerCase()) || [])[0] || '').toLowerCase()] : null,   // (a dealer's wheels known only by name keep it, no color yet) (a color picked from the dots goes by the dot's name)
+        const pc = (on, pk, l) => on && (pk() || (DLR && pk.pts())) ? [pk() || (l && DLR ? nameHex(l, pk.pts(), name) : '') || '', (pk.pts() || (EXT_COLORS.find(c => c[1] === (pk() || '').toLowerCase()) || [])[0] || '').toLowerCase()] : null,   // (a dealer's wheels known only by name keep it, no color yet) (a color picked from the dots goes by the dot's name)
            mi = null, tr = spOn.trn ? lc(g('#vst').value.trim()) : '', en = spOn.eng && g('#vse') ? lc(g('#vse').value.trim()) : '';
-        const sp = {miles: null, transmission: tr, engine: en,   // (miles: a dealer's alone)
-           wheel: pc(spOn.whl, swh), brake: pc(spOn.brk, sbk)};
-        const none = !sp.transmission && !sp.engine && !sp.wheel && !sp.brake;
+        // (a person's build number: kept as the run has it, "076/600". a box left empty takes it off; a number that isn't one of the run's, or a name that
+        // isn't a numbered car's, leaves what's saved as it is. always sent, '' for none, so the server tells this page from one that doesn't know of it)
+        const un0 = ed && rawNow().specs ? String(rawNow().specs.unit || '') : '', ut = unitOf(name), ub = !DLR && g('#vdun') ? g('#vdun').value.trim() : null,
+           un = ub == null || !ut ? un0 : ub ? unitFit(ub, name) || un0 : '';
+        const sp = {miles: null, transmission: tr, engine: en, unit: un,   // (miles: a dealer's alone)
+           wheel: pc(spOn.whl, swh, 'w'), brake: pc(spOn.brk, sbk)};
+        const none = !sp.transmission && !sp.engine && !sp.wheel && !sp.brake && !sp.unit;
         if (DLR) {   // (a dealer's car: these are its listing's, kept in `dealer`, never as specs. brakes go by the picker's dot: its name, red as 's'. a two-tone wheel, which the picker can't make, stays unless a color is picked)
           const R = ed ? rawNow().dealer || {} : {}, m = g('#vsm') ? parseAmt(g('#vsm').value) : null, bd = sp.brake ? BRK_COLORS.find(c => c[1] === String(sp.brake[0]).toLowerCase()) : null, bn = bd ? bd[0] : '';
           f.dealer = {miles: g('#vsm') ? (m == null ? null : Math.round(m / 100)) : R.miles == null ? null : R.miles, stock: g('#vdst') ? g('#vdst').value.trim() : R.stock || '', unit: g('#vdun') ? g('#vdun').value.replace(/\s+/g, '') : R.unit || '', transmission: tr, engine: en,
-            x: g('#vdxk') ? (([a, b]) => a && b ? [a, b] : null)([lc(g('#vdxk').value.trim()), lc(g('#vdxv').value.trim())]) : R.x || null,   // (its custom row: both words or none)
+            x: g('#vdxk') ? (([a, b]) => a && b ? [a, b, cus2()] : null)([lc(g('#vdxk').value.trim()), lc(g('#vdxv').value.trim())]) : R.x || null,   // (always three parts: its color, or '' for none, so a color taken off is told from a page that never knew of one)   // (its custom row: both words or none)
             // (calipers in a color that isn't one of the dots, or a dot's color under a name of its own (speed yellow, pccb's hex): kept as [hex, name] in brake, brakes left empty)
             ...(cb => ({brake: cb ? [String(sp.brake[0]).toLowerCase(), String(sp.brake[1] || '').toLowerCase()] : null}))(sp.brake && (!bd || (sp.brake[1] && sp.brake[1] !== bd[0] && !/^pccb\b/.test(sp.brake[1])))),
             url: g('#vdu') ? g('#vdu').value.trim() : R.url || '', brakes: sp.brake && (!bd || (sp.brake[1] && sp.brake[1] !== bd[0] && !/^pccb\b/.test(sp.brake[1]))) ? '' : (pm => pm && bn === pm[1] ? R.brakes : bn === 'red' ? 's' : bn)(String(R.brakes || '').match(/^pccb ([a-z]+)$/)),   // (ceramics with calipers in a color stay that while the dot is still that color)
@@ -636,40 +723,106 @@ function vehSheet(v, o){
       }
       if (g('#vpr')) {
         const pr = parseAmt(g('#vpr').value); f.price = pr == null ? null : pr / 100;
-        if (g('#vr')) Object.assign(sc, {reg_expires: g('#vr').value || null, vin: g('#vvin').value.trim().toUpperCase(), title: g('#vt').value.trim().toUpperCase()});
-        if (g('#vr') && ed && !r.dealer && (rawNow().reg_tag || REG_LOOKS.includes(rawNow().plate_style))) f.reg_tag = sc.reg_expires ? sc.reg_expires.slice(0, 7) : null;   // (a plate with stickers: they follow a changed registration date, start with a first one, and go with it)
-        else if (DLR && g('#vvin')) sc.vin = g('#vvin').value.trim().toUpperCase();   // (a dealer's car has no title or registration here)
+        if (g('#vr')) Object.assign(sa, {reg_expires: g('#vr').value || null, vin: g('#vvin').value.trim().toUpperCase(), title: g('#vt').value.trim().toUpperCase()});
+        if (g('#vr') && ed && !r.dealer && (rawNow().reg_tag || REG_LOOKS.includes(rawNow().plate_style))) f.reg_tag = sa.reg_expires ? sa.reg_expires.slice(0, 7) : null;   // (a plate with stickers: they follow a changed registration date, start with a first one, and go with it)
+        else if (DLR && g('#vvin')) sa.vin = g('#vvin').value.trim().toUpperCase();   // (a dealer's car has no title or registration here)
+        for (const [k, b] of [['vin', 'vin'], ['title', 'title'], ['reg_expires', 'reg']]) if (k in sa && (sa[k] || '') !== (B[b] || '')) sc[k] = sa[k];   // (only what was changed here)
       }
       f.bought = g('#vb') ? g('#vb').value || null : null;   // no date picked: none saved (not today)
-      return {f, sc, sig: JSON.stringify([f, sc])};   // (sig: what's in the editor, to tell whether anything has changed since the last save)
+      // (again: sent only when the pick isn't what's saved, so a save of something else never sends the link again, and one to an entry no longer sold stays as it is)
+      { const a = agSel(); if (a !== null && ed && a !== ((rawNow() || {}).again || '')) f.again = a || null; }
+      const sig = JSON.stringify([f, sa, spS]); if (spTo !== undefined) f.sold_pub = spTo;
+      return {f, sc, sig, spS};   // (sig: what's in the editor, to tell whether anything has changed since the last save)
     };
-    const seal = async (f, sc, vid) => {   // (the private fields, locked into the car's fields; false when they couldn't be)
+    // a public sold price being made private that can't be locked here (no key on this device, or the lock failed): it is taken off public view at once, and its
+    // amount stays only in this editor (spHeld: memory, never the saved copy or the changes waiting to be sent) until it can be locked. the box is outlined, the next save
+    // tries again (with the password asked for first where the key isn't here), and the editor asks before closing without it. false: not a public price being made private
+    // the rest of the change goes with it (its other fields: only what has to be locked waits), but not the stickers' month, which follows a registration date
+    // that waits too
+    let spHeld = null;
+    const spHold = (f, sc, vid, R, nokey) => {
+      if (!(R && R.sold_pub != null && 'sold_pub' in f && f.sold_pub == null && sc.sold_for != null)) return false;
+      spHeld = sc.sold_for; { const k = Object.assign({}, f, {sold_pub: null}); delete k.reg_tag; const o = {kind: 'vehicle', id: vid, fields: k, srev: B.tag}; gOp(o); bTag(o); B.pub = false; B.amt = null; }
+      const bx = g('#vsp') && g('#vsp').closest('.pdate'); if (bx) bx.classList.add('bad');
+      toast(nokey ? 'the sold price isn’t saved yet' : 'the sold price isn’t saved yet: try again');   // (short: the outlined box, the sheet that follows and the ask on closing say the rest)
+      if (nokey) keyFor(() => flush(false))();
+      return true;
+    };
+    const spDone = () => { if (spHeld == null) return; spHeld = null; const bx = g('#vsp') && g('#vsp').closest('.pdate'); if (bx) bx.classList.remove('bad'); };
+    // (what the ask says: it's off public view only once the server has it so, never while the change is still waiting to be sent or was left out; and whatever
+    // else of the private fields is waiting with the sold price, typed here but not locked, is named, since closing goes without it too)
+    const spWhat = () => { const d = {vin: g('#vvin') ? g('#vvin').value.trim().toUpperCase() : B.vin, title: g('#vt') ? g('#vt').value.trim().toUpperCase() : B.title, reg: g('#vr') ? g('#vr').value || '' : B.reg};
+      return ['sold price', ...[['vin', 'vin'], ['title', 'title number'], ['reg', 'registration date']].filter(([k]) => (d[k] || '') !== (B[k] || '')).map(([, n]) => n)]; };
+    const spOff = () => (rawNow() || {}).sold_pub == null && !vOps().some(o => o.kind === 'vehicle' && o.id === v.id && o.fields && 'sold_pub' in o.fields);
+    const spAsk = () => { const w = spWhat(), one = w.length === 1, list = w.length > 2 ? w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1] : w.join(' and '), off = spOff();
+      return askSheet({title: one ? 'the sold price isn’t saved' : 'the ' + list + ' aren’t saved',
+        text: (one ? (off ? 'it’s off public view, but it couldn’t be locked on this device, so it isn’t saved anywhere' : 'it couldn’t be locked on this device, so it isn’t saved anywhere, and it’s still public until this change reaches ' + SITE_ID.name)
+          : 'they couldn’t be locked on this device, so they aren’t saved anywhere' + (off ? '. the sold price is off public view' : ', and the sold price is still public until this change reaches ' + SITE_ID.name)) + '. keep editing to try again, or close without ' + (one ? 'it.' : 'them.'),
+        yes: one ? 'close without it' : 'close without them', no: 'keep editing', danger: true}).then(y => { if (y) spDone(); return !!y; }); };
+    const seal = async (f, sc, vid, fin) => {   // (the private fields, locked into the car's fields; false when they couldn't be)
       if (Object.keys(sc).length) {
         const R = rawNow();
         if (CRY.key && !(ed && secLocked(R))) {   // (locked here with the key, then sent: the clear copies are cleared)
           const d = Object.assign({}, secOf(R), sc);
-          if (secEmpty(d)) { f.sec = null; SECV.delete(vid); }   // (none of the four filled in: no locked entry at all, so a device without the key shows no "locked" row for nothing)
-          else { try { f.sec = await cSeal(CRY.key, cEnc.encode(JSON.stringify(d)), 'veh:' + vid); } catch (e) { toast('couldn’t lock them'); return false; } SECV.set(vid, {s: f.sec, d}); }
-          Object.assign(f, {vin: null, title: null, reg_expires: null, sold_for: null});
+          // (nothing private changed: the blob isn't locked again and sent. the server writes a change to the locked fields only while the vehicle's sold price mark
+          // is the one this page knows, so a blob sent for nothing could be left out, and said to be, after the price changed on another device)
+          if (!(ed && secSame(d, R))) {
+            if (secEmpty(d)) { f.sec = null; SECV.delete(vid); }   // (none of the four filled in: no locked entry at all, so a device without the key shows no "locked" row for nothing)
+            else { try { f.sec = await cSeal(CRY.key, cEnc.encode(JSON.stringify(d)), 'veh:' + vid); } catch (e) { if (!spHold(f, sc, vid, R)) toast('couldn’t lock them'); return false; } SECV.set(vid, {s: f.sec, d}); }
+            Object.assign(f, {vin: null, title: null, reg_expires: null, sold_for: null}); }
         } else if (CRY.st === 'none' && !ME.dk) Object.assign(f, sc);   // (no key made yet on this account: the old way until they log in or lock them)
+        // (a private field that can't be locked on this device: never sent in the clear, and never dropped without a word. the vin, title and registration
+        // too, not the sold price alone: with the account's key changed on another device while the editor was open, they were taken as saved, and lost. the password is asked
+        // for, and the change goes once it's typed)
+        else if (sc.sold_for != null || sc.vin || sc.title || sc.reg_expires) {
+          if (!spHold(f, sc, vid, R, true)) { if (CRY.key) toast('couldn’t lock them'); else { toast(sc.sold_for != null ? 'unlock to save the sold price' : 'unlock to save your changes'); keyFor(() => flush(false, fin))(); } } return false; }
       }
       return true;
     };
     // saving as it goes: one save at a time, in order (locking the private fields takes a moment), and only when the editor holds something that isn't saved yet
-    const AUTOSV = !!(HOST && ed); let lastSig = null, autoQ = Promise.resolve(), autoT = 0;
+    // (lastF: all the editor held as it opened, then at its last save. a save sends only what differs from it, vChanged)
+    const AUTOSV = !!(HOST && ed); let lastSig = null, lastF = null, autoQ = Promise.resolve(), autoT = 0;
     const flush = (quiet, fin) => autoQ = autoQ.then(async () => { clearTimeout(autoT); const c = gather(quiet, fin); if (!c) return false; if (c.sig === lastSig) return true;
-      if (!await seal(c.f, c.sc, v.id)) return false; lastSig = c.sig; gOp({kind: 'vehicle', id: v.id, fields: c.f}); if (DLR) dcolorsLocal(c.f, carMake((g('#vn') || {}).value || '')); return true; }).catch(() => false);
+      const all = c.f; c.f = vChanged(all, lastF); if (!await seal(c.f, c.sc, v.id, fin)) return false; lastSig = c.sig; lastF = all; if ('again' in c.f) agSentV = c.f.again || ''; if (Object.keys(c.f).length) sendB(c); spDone(); return true; }).catch(() => false);
+    // (an edit's save: named with B's mark, and B moved on to what it sent. mineQ: the private fields each change sent from here carried, by its q, so a refused one's
+    // are sent again)
+    const mineQ = new Map();
+    // (B's mark moves to the change's own as the car's saved copy's does: the copy here decides it (tagMoves, by its status before the change), as the server does)
+    const bTag = o => { const x = ((S.g && S.g.vehicles) || []).find(y => y.id === v.id); if (o.q && x && x.sold_tag === o.q) B.tag = o.q; };
+    function sendB(c){ const o = {kind: 'vehicle', id: v.id, fields: c.f, srev: B.tag}; gOp(o); bTag(o);
+      if ('sold_pub' in c.f && c.spS) { B.pub = c.spS[0]; B.amt = c.spS[1]; } const ks = [];
+      for (const [k, b] of [['vin', 'vin'], ['title', 'title'], ['reg_expires', 'reg']]) if (k in c.sc) { B[b] = c.sc[k] || ''; ks.push(b); } if (o.q && ks.length) mineQ.set(o.q, ks); }
     const auto = () => { if (AUTOSV && typeof VED !== 'undefined' && VED && VED.node === HOST && !VED.closing) flush(true); };
     // (a moment later: once the row that folded has finished moving (morph, VEH_MS), so the card's top changes after it, not with it)
     autoSoon = () => { if (!AUTOSV) return; clearTimeout(autoT); autoT = setTimeout(auto, VEH_MS + 60); };
-    if (AUTOSV) { { const c = gather(true); g('#vn').classList.remove('bad'); lastSig = c && c.sig; }
+    if (AUTOSV) { { const c = gather(true, false, true); g('#vn').classList.remove('bad'); lastSig = c && c.sig; lastF = c && c.f;
+        // (a color filled in from its name as the page read the car isn't saved yet: it counts as changed, so it goes with the next save. a dealer's paint is filled in on the
+        // car itself, hexWas: the server's own list of what the listing needs says it has none)
+        if (lastF) { const x = v.raw, d = x.dealer || {}; if (!x.paint || (d.needs || []).includes('paint')) lastF.paint = null; if (!x.interior) lastF.interior = null; if (d.wheel && !d.wheel[0]) lastF.dealer = Object.assign({}, lastF.dealer, {wheel: d.wheel}); } }
       HOST.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('#vpr, #vst, #vse, #vvin, #vt, #vsp, #vsm, #vdst, #vdu, #vdun, #vdxk, #vdxv')) autoSoon(); });
       HOST.addEventListener('change', e => { if (e.target.matches && e.target.matches('#vb, #vr, #vso')) autoSoon(); });
       // (closing: what's left unsaved goes first, "mark as sold" with it. kept even when a box is wrong (no name): the editor closes with the last good save)
-      HOST._flush = () => flush(true, true); }
+      HOST._flush = () => flush(true, true);
+      // (a sold price held here, not saved anywhere: the editor asks before it's closed some other way (vedDone, the tab bar). _spFix: a change to the sold price
+      // the server left out, the box and pill set back to the server's)
+      HOST._held = () => spHeld != null; HOST._heldAsk = spAsk;
+      // (only for a refused change to this editor's vehicle. a held price the server didn't take off public view (it changed on another device) is held no more: the
+      // box shows the server's; one it did take off stays held. the private fields a refused change from here carried count as unsent again, and what's typed here is saved
+      // again at once, under the server's mark: they were taken as saved, so a vin typed with a refused sold price was never sent again, and was lost)
+      // (sent again even where nothing in the editor has changed since: a refused vin or title, its sold price as it was, left what's in the editor the same as
+      // what was last sent (lastSig), so flush took it as saved and sent nothing)
+      HOST._spFix = ops => { const own = (ops || []).filter(o => o.id === v.id); if (!own.length) return; const sp = g('#vsp'), R = rawNow() || {}, s = secOf(R);
+        if (spHeld != null) { if (R.sold_pub == null) return; spDone(); }
+        const now = {vin: String(s.vin || '').trim().toUpperCase(), title: String(s.title || '').toUpperCase(), reg: s.reg_expires || ''}; let redo = false;
+        for (const o of own) for (const k of mineQ.get(o.q) || []) { B[k] = now[k]; redo = true; }
+        const pub = R.sold_pub != null, amt = pub ? R.sold_pub : s.sold_for;
+        if (sp) { sp.value = amt ? '$' + moneyTxt(amt) : ''; spSet(pub, true); }
+        Object.assign(B, {tag: R.sold_tag || '', pub, amt: amt == null ? null : amt}); if (redo) lastSig = null; flush(true); };
+      // (a link the server refused, sent from here: the pick goes back to the link it kept, so the editor never shows one that isn't saved. a pick not sent yet stays)
+      HOST._agFix = () => { if (!agReset) return; const was = (rawNow() || {}).again || '', now = agSel(); if (now === was || now !== agSentV) return; agReset(was); agSentV = was; const c = gather(true); if (c) lastSig = c.sig; }; }
     const save = async () => {
       if (FIX) { const c = gather(false); if (!c) return; shut(); FIX.save(c.f); return; }
-      if (AUTOSV) { const c = gather(false, true); if (!c) return; await flush(false, true); if (typeof VED !== 'undefined' && VED && VED.node === HOST) VED.saved = true; shut(); return; }
+      if (AUTOSV) { const c = gather(false, true); if (!c) return; await flush(false, true); if (spHeld != null && !(await spAsk())) return; if (typeof VED !== 'undefined' && VED && VED.node === HOST) VED.saved = true; shut(); return; }
       const c = gather(false); if (!c) return; const f = c.f, sc = c.sc;
       if (!ed) f.order = Math.max(0, ...(myVehicles() || []).map(x => ordOf(x) < 1e9 ? ordOf(x) : 0)) + 1;
       const vid = ed ? v.id : newId('v');
@@ -686,7 +839,7 @@ function vehSheet(v, o){
       if (grow) { sideClose(true); dClose(); if (document.activeElement && sheet.contains(document.activeElement)) document.activeElement.blur();
         document.querySelectorAll('.ighost').forEach(x => x.remove()); main.classList.add('gthold'); main.classList.remove('ghosted', 'inlmode', 'inlx', 'bodyoff'); main.style.minHeight = ''; inlBusy = false; inlReset(); if (wasUp) main.classList.add('kbfade', 'kbup'); }   // (gthold: the "+" and "sort", away while adding, stay away till the new car's editor has them put away itself (vedFocus): they showed for a moment in between)   // (the header stays away: see vedOpen's up)
       else if (!HOST) shut();
-      gOp({kind: 'vehicle', id: vid, fields: f}); if (DLR) dcolorsLocal(f, carMake((g('#vn') || {}).value || ''));
+      if (ed) sendB(c); else gOp({kind: 'vehicle', id: vid, fields: f});   // (an edit: named with B's mark)
       if (HOST) { if (VED) VED.saved = true; shut(); }   // (saved, the card closes all the way once the editor has folded: see vedClose)   // (in the car's card: the card is redrawn with what was saved first, so the editor folds away to exactly what's left)
       if (grow) { const nv = findVeh(vid); if (nv && view === 'garage') { vedOpen(nv, true, from, wasUp); if (!VED) main.classList.remove('gthold'); return; } main.classList.remove('gthold'); if (wasUp) main.classList.remove('kbup', 'kbfade'); }
       // just added: once the card has gone (in the garage, once the cars have come back out of it), its details are offered, one time
@@ -706,7 +859,14 @@ function vehSheet(v, o){
       // a text box (vin, title no) takes the cursor right now, in the tap itself: a phone only raises its keyboard for that
       if (inp.type === 'date' || inp.dataset.dd) setTimeout(() => f.querySelector('label').click(), 60); else inp.focus({preventScroll: true});
     }));
-    { const sp = g('#vsp'); if (sp) sp.addEventListener('focus', () => keyAsk(() => sp.focus())()); }   // (the sold price is locked the same way)
+    // (the sold price is locked the same way) (a public one isn't: it's typed in with no password)
+    { const sp = g('#vsp'); if (sp) sp.addEventListener('focus', () => { if (!spPub()) keyAsk(() => sp.focus())(); }); }
+    // the "public" pill in the sold price's box, after its words (the pts pill's look): on, the price is public and its dot green where others see the car; off, it's private, locked
+    // with the other private fields. moving it into or out of the locked fields needs the key on this device: without it the password is asked for first, and the pill
+    // only moves once it's in. the change saves as any other does, as it goes
+    { const pb = g('.spflag'); if (pb) { pb.addEventListener('pointerdown', e => e.preventDefault());   // (the cursor stays in the price's box while it's typed in)
+      pb.onclick = () => { const on = !spPub(), go = () => { spSet(on); autoSoon(); };
+        if (ME && ME.dk && !CRY.key && (!on || !!(rawNow() || {}).sec)) keyFor(go)(); else go(); }; } }
     // mark as sold: light grey, tap and it turns bold red (tap again to undo). it takes effect when you save
     // (a dealer's "pending": the same pill beside it, sliding between its two widths the same way; it saves with the rest)
     { const pb = g('#pend'); if (pb) pb.onclick = () => { const w0 = pb.getBoundingClientRect().width; pend = !pend; pb.classList.toggle('on', pend); pb.setAttribute('aria-pressed', pend);
@@ -714,6 +874,8 @@ function vehSheet(v, o){
     { const sb = g('#sold'); if (sb) sb.onclick = () => {   // (held by reference: in a car's card it's moved out to the card's bottom row)
       const w0 = sb.getBoundingClientRect().width;
       sold = !sold; sb.classList.toggle('on', sold); sb.setAttribute('aria-pressed', sold);
+      // (an earlier entry marked owned again: the entry after it still links back to it. said, and left linked: that link is changed only from the later entry)
+      if (!sold && ed) { const nx = agNext(v.id); if (nx) toast('“' + lc(String(nx.name || '')) + '” still links back to this one as ' + agWord(DLR)); }
       // in a car's card it's a pill: it slides from the one width to the other, measured, its right edge still (.25s ease, the pills' own time)
       if (sb.closest('.vacts') && sb.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const w1 = sb.getBoundingClientRect().width; if (Math.abs(w1 - w0) > .5) sb.animate([{width: w0 + 'px'}, {width: w1 + 'px'}], {duration: 250, easing: EASE}); }
       // sold date and sold price slide (and fade) in under the purchase rows, or back out; a fresh sold date starts at today

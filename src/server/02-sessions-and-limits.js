@@ -1,9 +1,11 @@
 /* ---------- sessions ---------- */
 // the sign-in cookie is __Host-lh: a browser only takes a cookie by that name from this exact address, over https, for the whole site, so no other address under
-// the same domain (a beta, a copy on a subdomain) can set or replace it. a cookie still under the old name, lh, is read too, and moved to the new one on the next /api/me
+// the same domain (a beta, a copy on a subdomain) can set or replace it
 const SID = '__Host-lh', SID_OLD = 'lh';
 const cookieOf = (req, k) => { const m = (req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + k.replace(/[-_]/g, '\\$&') + '=([a-f0-9]{64})')); return m ? m[1] : null; };
-function cookieToken(req) { return cookieOf(req, SID) || cookieOf(req, SID_OLD); }
+// only __Host-lh is read. its older name, lh, was read too when __Host-lh wasn't there, and moved over: a cookie any page on a subdomain can set for the whole
+// domain, so it could sign a signed-out visitor in to someone else's account. a device still holding only lh signs in again. log out still clears it (cookieGone)
+function cookieToken(req) { return cookieOf(req, SID); }
 // a site other sites may show in a frame (site.json's "embed"): a sign-in made inside such a frame (the page says so: x-framed, 06-account.js) gets its cookie marked
 // SameSite=None and Partitioned, which a browser keeps for that outer site alone, so the frame signs in and works as the site does (a SameSite=Lax cookie is neither sent nor kept in
 // a frame inside another site). a sign-in on the site itself is marked as it always was, and a site with no "embed" never marks one otherwise. logging out clears either kind. a post
@@ -11,8 +13,6 @@ function cookieToken(req) { return cookieOf(req, SID) || cookieOf(req, SID_OLD);
 const cookieSet = (t, req) => `${SID}=${t}; Path=/; HttpOnly; Secure; ${SITE_ID.embed && req && req.headers.get('x-framed') === '1' ? 'SameSite=None; Partitioned' : 'SameSite=Lax'}; Max-Age=31536000`;
 const oldGone = `${SID_OLD}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 const cookieGone = [`${SID}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`, ...(SITE_ID.embed ? [`${SID}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`] : []), oldGone];
-// (an old-name cookie with a live login: the same token under the new name, the old one cleared)
-const cookieMove = (req, u) => { const t = u && !cookieOf(req, SID) && cookieOf(req, SID_OLD); return t ? { 'set-cookie': [cookieSet(t, req), oldGone] } : {}; };
 // [estimate] a login's last-used time is written at most this often: every signed-in request used to write it, and each write counts against the database's daily row-write allowance
 const SEEN_MS = 10 * 60000;
 async function currentUser(req, db) {
@@ -52,7 +52,7 @@ async function startSession(db, userId, req, link) {
   await db.prepare('INSERT INTO sessions (token_hash, user_id, created, last_seen, label, link_until) VALUES (?, ?, ?, ?, ?, ?)').bind(await sha256(t), userId, now(), now(), devLabel(req), link ? now() + LINK_PW_MS : null).run();
   return cookieSet(t, req);
 }
-const me = u => u && { email: u.email || '', username: u.username, role: u.role, color: u.color, verified: !!u.verified, private: !!u.private, hide_prices: !!u.hide_prices, hide_items: !!u.hide_items, hide_plates: !!u.hide_plates, hide_owned: !!u.hide_owned, hide_sold: !!u.hide_sold, rec_new: u.rec_seen === 0 && !!u.dk_recx, plain: !!u.plain, wide: !!u.wide, kind: isDealer(u) ? 'dealer' : 'person', ...(isDealer(u) ? { dealer: dealerOf(u) } : {}), created: u.created, pv: u.pw_ver === 2 ? 2 : 1, dk: u.dk_wrapped ? { salt: u.dk_salt, wrapped: u.dk_wrapped, rec: u.dk_rec, recx: u.dk_recx || null } : null };
+const me = u => u && { email: u.email || '', username: u.username, role: u.role, color: u.color, verified: !!u.verified, sample: !!u.sample, private: !!u.private, hide_prices: !!u.hide_prices, hide_items: !!u.hide_items, hide_plates: !!u.hide_plates, hide_owned: !!u.hide_owned, hide_sold: !!u.hide_sold, rec_new: u.rec_seen === 0 && !!u.dk_recx, plain: !!u.plain, wide: !!u.wide, kind: isDealer(u) ? 'dealer' : 'person', ...(isDealer(u) ? { dealer: dealerOf(u) } : {}), created: u.created, pv: u.pw_ver === 2 ? 2 : 1, dk: u.dk_wrapped ? { salt: u.dk_salt, wrapped: u.dk_wrapped, rec: u.dk_rec, recx: u.dk_recx || null } : null };
 // a member's own invite code, with how many it has brought in: sent with /api/me and with a log in, so the profile shows it from the first page
 const myInvite = async (db, id) => { const iv = await db.prepare('SELECT code, frozen, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = invites.code) AS uses FROM invites WHERE made_by = ? AND personal = 1').bind(id).first(); return iv ? { code: iv.code, frozen: !!iv.frozen, uses: iv.uses } : null; };
 
@@ -65,8 +65,8 @@ async function siteSettings(db) {
   let homecars = null; try { const a = JSON.parse(g('homecars') || 'null'); if (Array.isArray(a)) homecars = a; } catch (e) {}
   // the named colors the admin has added or corrected: {e: paints and stripes, i: interiors}, each [name, #hex]
   let colors = {e: [], i: []}; try { const o = JSON.parse(g('colors') || 'null'); if (o && Array.isArray(o.e) && Array.isArray(o.i)) colors = {e: o.e, i: o.i}; } catch (e) {}
-  // the named colors dealers' cars have brought (see dcolorsAdd), added to the lists only where they have no such name
-  let dcolors = {e: [], i: []}; try { const o = JSON.parse(g('dcolors') || 'null'); if (o && Array.isArray(o.e) && Array.isArray(o.i)) dcolors = dcolorsClean(o); } catch (e) {}
+  // the shared named colors beside the built-in lists (see dcolorRows): paints, interiors and wheel finishes
+  let dcolors = {e: [], i: [], w: []}; try { const o = JSON.parse(g('dcolors') || 'null'); if (o && Array.isArray(o.e) && Array.isArray(o.i)) dcolors = dcolorsClean(o); } catch (e) {}
   // the built-in named colors the admin has taken off the lists: {e: names, i: names}
   let coloff = {e: [], i: []}; try { const o = JSON.parse(g('coloff') || 'null'); if (o && Array.isArray(o.e) && Array.isArray(o.i)) coloff = {e: o.e.filter(x => typeof x === 'string').slice(0, 3000), i: o.i.filter(x => typeof x === 'string').slice(0, 3000)}; } catch (e) {}
   return { ...(typeof siteExtra === 'function' ? siteExtra(g) : {}), noplates, onplates, homecars, colors, dcolors, coloff, cardanim: g('cardanim') !== '0', shadows: g('shadows') == null ? SITE_DEF.shadows : g('shadows') !== '0', fulllogo: g('fulllogo') !== '0', corners: ['g1', 'square'].includes(g('corners')) ? g('corners') : 'g2', bg: BG_OPTS.includes(g('bg')) ? g('bg') : SITE_DEF.bg };

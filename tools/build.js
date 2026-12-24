@@ -12,6 +12,8 @@
 //   public/<page>      <-  app/pages/<page> the pages served as they are (terms, privacy, manifest, robots.txt), and sw.js, whose
 //                                           list of files to keep for offline gets the two built names (its /*@built*/ mark)
 //
+//   what goes in public/ has no notes in it: they're for whoever reads the source, and stay there (bareJs, below). src/worker.js, which no browser is sent, keeps them
+//
 //   the site's own name and contact are in site.json: the build puts {{name}} and {{contact}} into the shell and the pages,
 //   and a constant SITE_ID (name, contact, house, lowercase, description: the home page's line for search engines) at the top of the app's script and of the server.
 //
@@ -67,13 +69,19 @@ const site = (() => {
   // "signin": the words a password is stretched with before it is sent (with the username: pwX in app/js/08-locked-fields.js), so one name and password don't send the same
   // value to two sites built from this code. every saved password depends on it: it never changes, even when the site is renamed. a site.json without one gets its own,
   // made at random and written in, on its first build (--check and --copy write nothing: the page then uses its own address in its place)
+  // "subdomains": a garage at its username's own address (name.example.com, the same page as example.com/@name). off unless it's here. "base": the site's own
+  // domain, whose subdomains are the garages; "skip": subdomains that are something else of the site's own (other sites, other workers), never a garage, besides
+  // the ones every site keeps (www, api, admin, mail, dev, staging, status, cdn, assets). it needs a wildcard dns record and route of its own: README.md
+  if ('subdomains' in s) { const d = s.subdomains, ok = d && typeof d === 'object' && !Array.isArray(d) && typeof d.base === 'string' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d.base) && d.base.length <= 100
+      && (!('skip' in d) || (Array.isArray(d.skip) && d.skip.length <= 50 && d.skip.every(x => typeof x === 'string' && /^[a-z0-9-]{1,63}$/.test(x))));
+    if (!ok) fail('site.json: "subdomains" must be { "base": "example.com" } (the site\'s own domain, lowercase, no https:// or path), with "skip": a list of its other subdomains if it has any'); }
   if ('signin' in s && (typeof s.signin !== 'string' || !s.signin.trim() || s.signin.length > 100)) fail('site.json: "signin" must be words, 100 characters at most, and must never change once people have passwords');
   if (!('signin' in s) && !check && !copyMode) {
     s.signin = 'sign-in ' + require('crypto').randomBytes(12).toString('hex') + ':';
     const f = path.join(out, 'site.json'), t = fs.readFileSync(f, 'utf8').replace(/\s*}\s*$/, ''); fs.writeFileSync(f, t + ',\n  "signin": ' + JSON.stringify(s.signin) + '\n}\n');
     console.log('site.json: added "signin", this site\'s own words for stretching passwords. commit site.json with the built files, and never change it: every password depends on it.');
   }
-  return { name: s.name, contact: s.contact, house: s.house, beta: s.beta === true, lowercase: s.lowercase !== false, description: s.description || '', signin: s.signin || '', ...(s.embed && s.embed.length ? { embed: s.embed } : {}), ...(s.source ? { source: s.source } : {}) };
+  return { name: s.name, contact: s.contact, house: s.house, beta: s.beta === true, lowercase: s.lowercase !== false, description: s.description || '', signin: s.signin || '', ...(s.embed && s.embed.length ? { embed: s.embed } : {}), ...(s.source ? { source: s.source } : {}), ...(s.subdomains ? { subdomains: { base: s.subdomains.base, skip: s.subdomains.skip || [] } } : {}) };
 })();
 if ([...site.name].length > 12) console.warn('note: a name over 12 characters may not fit the wordmark on a small phone. look at the search page at 320px wide.');
 const siteConst = 'const SITE_ID = ' + JSON.stringify(site) + ';   // (made by tools/build.js from site.json)\n';
@@ -116,8 +124,29 @@ function g2(css) {
   const sq = (box ? 'html.csq ' + box + '{border-radius:0!important}\n' : '') + 'html.csq *:not(:where(' + keep + ')){border-radius:0!important}\nhtml.csq *:not(:where(' + host('before') + '))::before{border-radius:0!important}\nhtml.csq *:not(:where(' + host('after') + '))::after{border-radius:0!important}';
   return '\n/* (made by tools/build.js: see g2 there) */\n@supports (corner-shape: squircle){*,*::before,*::after{corner-shape:squircle}\n:where(' + el.join(',') + '){corner-shape:round}\n' + pe.map(x => x + '{corner-shape:round}').join('\n') + (box ? '\n' + box + '{corner-shape:squircle}' : '') + '\nhtml.cg1 *,html.cg1 *::before,html.cg1 *::after{corner-shape:round}}\n' + sq;
 }
+// what a browser is sent, without the notes: they were about two fifths of the page's compressed size. nothing else is changed: no name is shortened, no line joined to
+// another. a script's are found by a parser (tools/acorn: this file alone uses it, and it's never sent or deployed), so a "//" inside a text, a template or a regex is never
+// taken for one, and what's left has to read as the same code: the same words, with a line break wherever one parted two of them. a note that starts with ! (a license's) stays
+const { parse } = require('./acorn/acorn.js');
+function cut(s, notes) {   // (a note alone on its lines takes them with it, one at a line's end the spaces before it. one inside a line leaves a space, or the line break it held)
+  let out = '', at = 0; const runs = [];
+  for (const n of notes) { const p = runs[runs.length - 1]; if (p && !s.slice(p.end, n.start).trim()) p.end = n.end; else runs.push({ ...n }); }
+  for (const { start, end } of runs) { const a = s.lastIndexOf('\n', start - 1) + 1, n = s.indexOf('\n', end), z = n < 0 ? s.length : n, last = !s.slice(end, z).trim();
+    if (last && !s.slice(a, start).trim()) { out += s.slice(at, a); at = Math.min(z + 1, s.length); continue; }
+    out += s.slice(at, start).replace(/[ \t]+$/, '') + (last ? '' : s.slice(start, end).includes('\n') ? '\n' : ' '); at = last ? z : end + /^[ \t]*/.exec(s.slice(end, z))[0].length; }
+  return out + s.slice(at);
+}
+function bareJs(js, what) {
+  const read = s => { const words = [], notes = []; parse(s, { ecmaVersion: 'latest', onToken: words, onComment: (block, text, start, end) => { if (text[0] !== '!') notes.push({ start, end }); } });
+    return { notes, code: words.map((w, i) => (i && s.slice(words[i - 1].end, w.start).includes('\n') ? '\n' : ' ') + s.slice(w.start, w.end)).join('\0') }; };
+  const was = read(js), out = cut(js, was.notes); if (read(out).code !== was.code) fail(what + ': taking the notes out changed the code'); return out;
+}
+function bareCss(css) { const notes = [...css.matchAll(/\/\*(?!!)[\s\S]*?\*\//g)].map(m => ({ start: m.index, end: m.index + m[0].length })), tight = notes.find(n => /\S/.test(css[n.start - 1] || ' ') && /\S/.test(css[n.end] || ' '));
+  if (tight) fail('a note in the styles needs a space beside it (a space put in its place could part a selector): ' + css.slice(tight.start - 20, tight.end + 20)); return cut(css, notes); }
+const bareHtml = (html, what) => html.replace(/(<script\b(?![^>]*\ssrc=)[^>]*>)([\s\S]*?)(<\/script>)|(<style\b[^>]*>)([\s\S]*?)(<\/style>)|<!--[\s\S]*?-->/g, (m, a, js, b, c, css, d) => a ? a + bareJs(js, what) + b : c ? c + bareCss(css) + d : '');
+const bare = (f, t) => f.endsWith('.js') ? bareJs(t, f) : f.endsWith('.css') ? bareCss(t) : f.endsWith('.html') ? bareHtml(t, f) : t;
 const named = (text, ext) => 'built/app-' + crypto.createHash('sha256').update(text).digest('hex').slice(0, 12) + ext;
-const appCss = (c => c + g2(c))(parts('app/css', '.css').join('')), appJs = "(function(){\n'use strict';\n" + [siteConst, ...parts('app/js', '.js')].join('') + "})();\n";
+const appCss = bareCss((c => c + g2(c))(parts('app/css', '.css').join(''))), appJs = bareJs("(function(){\n'use strict';\n" + [siteConst, ...parts('app/js', '.js')].join('') + "})();\n", 'app/js');
 // the styles are served from /built/, so a picture named from there (url(plates/x.svg)) would be looked for under /built/ and not found: every url starts at the site's top
 { const rel = (appCss.replace(/\/\*[\s\S]*?\*\//g, '').match(/url\(\s*(?!['"]?(?:\/|data:|#|%23|https?:))[^)]*\)/g) || []); if (rel.length) fail('a css url() must start with / (the styles are served from /built/): ' + [...new Set(rel)].slice(0, 5).join(' ')); }
 const cssAt = named(appCss, '.css'), jsAt = named(appJs, '.js');
@@ -141,8 +170,8 @@ oneName('app/js'); oneName('src/server');
 // both joined scripts must at least parse (nothing is run; the server's one export line is left out, a function body can't hold it)
 const parses = (js, what) => { try { new Function('return async () => {' + js.replace(/^export default \w+;$/m, '') + '\n}'); } catch (e) { fail('the joined ' + what + ' files don\'t parse: ' + e.message); } };
 parses([siteConst, ...parts('app/js', '.js')].join(''), 'app/js'); parses([siteConst, ...parts('src/server', '.js')].join(''), 'src/server');
-const want = { 'public/index.html': page(), ['public/' + cssAt]: appCss, ['public/' + jsAt]: appJs, 'src/worker.js': [siteConst, ...parts('src/server', '.js')].join('') };
-for (const [f, at0] of srcs('app/pages')) if (!skip.includes(f)) want['public/' + f] = fill(fs.readFileSync(at0, 'utf8')).replace('/*@built*/', `, './${cssAt}', './${jsAt}'`);
+const want = { 'public/index.html': bareHtml(page(), 'app/index.html'), ['public/' + cssAt]: appCss, ['public/' + jsAt]: appJs, 'src/worker.js': [siteConst, ...parts('src/server', '.js')].join('') };
+for (const [f, at0] of srcs('app/pages')) if (!skip.includes(f)) want['public/' + f] = bare(f, fill(fs.readFileSync(at0, 'utf8')).replace('/*@built*/', `, './${cssAt}', './${jsAt}'`));
 let stale = 0;
 // public/built holds the two files of this build and nothing else: an older build's are deleted (they'd be served, and copied into an export)
 fs.mkdirSync(path.join(out, 'public/built'), { recursive: true });

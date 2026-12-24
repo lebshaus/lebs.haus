@@ -22,19 +22,15 @@ const GIQ = {dot: 3000, slide: 5000, hold: 0, nav: 8000, head: 8100, sum: 8200, 
 const G = () => gQuick ? GIQ : GI;
 /* the quick intro's cards come in as a wave: your dot and name, then "N vehicles", then the first card, the second... one after another, GIQ_WAVE apart
    (half the 600 between the page's own parts, so at the quick pace 150ms), each with the parts' own fade. only the cards on the screen take a turn: the ones below it
-   (and the sold ones, if they're below) come with the last one that's showing. the intro's end moves out by the wave's length (gWave). the sign-in intro does the same at its
-   own pace (GI_WAVE). [estimate] GIQ_WAVE is a chosen value, not measured.
+   (and the sold ones, if they're below) come with the last one that's showing. the intro's end moves out by the wave's length (gWave). the sign-in intro does the same at a
+   load's pace (gOff). [estimate] GIQ_WAVE is a chosen value, not measured.
    to feel quicker, the dot and name and "N vehicles" keep their .3s fades 150ms apart; the first card starts 150ms after
    "N vehicles" as before, and the cards now come 100ms apart (GIQ_WAVE 200 of the whole intro's ms), each fading in over .2s (.4s of the whole intro's).
    everything on the same beat: the dot and name, "N vehicles" and each card 100ms apart (head, sum, add 200 apart in GIQ), each fading in over .2s */
 const GIQ_WAVE = 100;   // (50ms apart at the quick pace)
-// (the sign-in's own cards come in the same way, one after another at the pace the dot and name, "N vehicles" and the first card keep: GI.sum to GI.add apart, 600 of the whole intro's ms, each over the parts' own .6s fade. every card on the screen takes a turn; the ones below it come with the last)
-const GI_WAVE = GI.add - GI.sum;
-// the sign-in's cards ramp up, the way a big room's old lights come on down its length: the first gap is the parts' own (GI_WAVE, 600), and each gap after is
-// GI_RAMP of the one before, never shorter than a load's own 50ms between cards (GIQ_WAVE at its pace). a load or refresh keeps its even beat.
-// (GI_RAMP .8: a slight ramp, 600, 480, 384, 307, 246 ...)
-const GI_RAMP = .8;
-const gOff = n => { if (gQuick) return GIQ_WAVE * n; let t = 0, g = GI_WAVE; for (let i = 0; i < n; i++) { t += g; g = Math.max(GIQ_WAVE * GI_K, g * GI_RAMP); } return t; };   // (when the nth one's turn comes, counted from the first's, in the whole intro's ms)
+// (after a sign in: your dot and name, then "N vehicles", at the intro's own pace, then the cards come in as they do on every load, cardWave's own times:
+// UW_GAP apart, each over UW_IN. every card on the screen takes a turn; the ones below it come with the last)
+const gOff = n => (gQuick ? GIQ_WAVE : UW_GAP) * n;   // (when the nth one's turn comes, counted from the first's, in the whole intro's ms)
 let gWave = 0;
 const gEnd = () => G().end + gWave;
 function gWaveFit(){
@@ -43,7 +39,7 @@ function gWaveFit(){
   const items = []; lists.forEach(l => { if (l.classList.contains('vlist')) { const d = l.style.animationDelay; l.classList.remove('gi'); l.style.animationDelay = ''; [...l.children].forEach(c => items.push([c, d])); } else items.push([l, l.style.animationDelay]); });
   const nav = document.querySelector('nav'), bottom = innerHeight - (nav ? nav.getBoundingClientRect().height : 0);
   // (each one on the screen takes the next turn; the ones below it share the last one's turn)
-  let n = 0; items.forEach(([e, d]) => { const on = e.getBoundingClientRect().top < bottom; e.classList.add('gi'); e.style.animationDelay = (parseFloat(d) + gMs(gOff(on ? n : Math.max(0, n - 1)))) + 'ms'; if (on) n++; });
+  let n = 0; items.forEach(([e, d]) => { const on = e.getBoundingClientRect().top < bottom; e.classList.add('gi'); if (!gQuick) e.style.animationDuration = UW_IN + 'ms'; e.style.animationDelay = (parseFloat(d) + gMs(gOff(on ? n : Math.max(0, n - 1)))) + 'ms'; if (on) n++; });
   gWave = gOff(Math.max(0, n - 1));
 }
 /* the whole intro, welcome and all, is for a sign in (and a sign-in link). a page opened on a garage that's already signed in (a load, a refresh) plays the quick one:
@@ -262,6 +258,9 @@ const locOn = () => !!(ME && ME.kind === 'dealer') && new Set((myVehicles() || [
 const sortsNow = () => locOn() ? [SORTS[0], ['loc', 'location'], ...SORTS.slice(1)] : SORTS;
 const placeOf = v => { const st = String(v.state || '').toLowerCase(), pl = ((ME && ME.dealer && ME.dealer.places) || []).find(x => x[0] === st); return (pl ? pl[1] : st) || null; };
 let sortOpen = false;
+// one screen pixel, in px, for the sort row's whole-pixel steps (a zoom changes it and fires a resize)
+const dpSet = () => document.documentElement.style.setProperty('--dp', 1 / (devicePixelRatio || 1) + 'px');
+dpSet(); addEventListener('resize', dpSet);
 function toggleSort(){
   sortOpen = !sortOpen; if (sortOpen && delMode) setDel(false);
   const row = main.querySelector('.gsortrow'), btn = main.querySelector('.sorttog'), lists = main.querySelectorAll('.vlist');   // your vehicles and sold (each drags on its own)
@@ -351,6 +350,9 @@ function dragBand(){ const n = document.querySelector('nav'); return [inlSafe(),
 // the order the cards are in now, saved (only the cards that moved); false when none did
 function saveOrder(list){
   const ids = [...list.querySelectorAll('.veh')].map(x => x.dataset.id);
+  // (nothing moved, nothing saved: a press on the dots that let go where it was numbered the whole list again from 1, which changed nothing on the page but the
+  // saved numbers, and with them where an owned car fell among the sold ones in the order the server sends)
+  { const was = garageOrder((S.g && S.g.vehicles) || []).map(v => v.id).filter(id => ids.includes(id)); if (was.length === ids.length && was.every((id, i) => id === ids[i])) return false; }
   const byId = dict(Object.fromEntries((S.g ? S.g.vehicles : []).map(v => [v.id, v])));
   const ops = ids.map((id, i) => ({kind: 'vehicle', id, fields: {order: i + 1}})).filter(o => byId[o.id] && +byId[o.id].order !== o.fields.order);
   if (!ops.length) return false;
@@ -539,7 +541,7 @@ function partSheet(car, carName, part){
     <input id="pn" class="field" placeholder="what was it? (tires, oil change, etc)" autocomplete="off" autocapitalize="none" enterkeyhint="next" value="${ed ? esc(part.label || part.name) : ''}">
     <div class="amt-wrap gp"><span>$</span><input id="pa" inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="done" value="${ed && part.price != null ? moneyTxt(part.price / 100) : ''}"></div>
     ${ME && (ME.hide_prices || ME.private) ? `<p class="pnote"><i class="vis r"></i><span>only you see prices. you can share them in <button type="button" class="tolink" id="toprof">profile</button>.</span></p>` : ''}
-    <label class="pdate"><span>date</span><input id="pd" type="date" value="${ed && part.date ? esc(part.date) : t}" max="${t}"></label>
+    <label class="pdate"><span>date</span><input id="pd" type="date" value="${ed ? esc(part.date || '') : t}" max="${t}"></label>
     <button class="primary" id="ok">${ed ? 'save' : 'add'}</button>
     ${ed ? `<button type="button" class="dellink" id="del">delete item</button>` : ''}`, b => {
     const pn = b.querySelector('#pn'), pa = b.querySelector('#pa'), pd = b.querySelector('#pd');
@@ -547,11 +549,13 @@ function partSheet(car, carName, part){
     if (!ed) pn.focus();
     const go = () => {
       // price is optional (a job you did yourself): blank or $0 saves with no price
-      const nm = lc(pn.value.trim()), raw = pa.value.replace(/[$,\s]/g, ''), c = raw === '' || /^0*\.?0*$/.test(raw) ? null : parseAmt(raw), d = ISO_RE.test(pd.value) ? pd.value : t;
+      const nm = lc(pn.value.trim()), raw = pa.value.replace(/[$,\s]/g, ''), c = raw === '' || /^0*\.?0*$/.test(raw) ? null : parseAmt(raw), d = ISO_RE.test(pd.value) ? pd.value : ed && !part.date ? null : t;   // (an item saved with no date keeps none until one is picked)
       if (!nm) { pn.classList.add('bad'); pn.focus(); return; }
       if (raw !== '' && c == null && !/^0*\.?0*$/.test(raw)) { pa.classList.add('bad'); pa.focus(); return; }
       closeSheet();
-      gOp({kind: 'item', id: ed ? part.id : newId('i'), fields: {vehicle: car, name: nm, price: c == null ? null : c / 100, date: d}});
+      const f = {vehicle: car, name: nm, price: c == null ? null : c / 100, date: d};
+      if (ed) for (const [k, x] of [['name', part.label || part.name], ['price', part.price == null ? null : part.price / 100], ['date', part.date]]) if (f[k] === x) delete f[k];   // (only what was changed here)
+      gOp({kind: 'item', id: ed ? part.id : newId('i'), fields: f});
     };
     b.querySelector('#ok').onclick = go;
     // same-date items: move this one up or down among them (saved at once; the list behind redraws)
@@ -559,7 +563,7 @@ function partSheet(car, carName, part){
       const mv = d => {
         const row = sameDay(car, part), i = row.findIndex(x => x.id === part.id), j = i + d; if (i < 0 || j < 0 || j >= row.length) return;
         row.splice(j, 0, row.splice(i, 1)[0]);
-        row.forEach((x, k) => { if (x.ord === k + 1) return; gOp({kind: 'item', id: x.id, fields: {vehicle: car, name: x.name, price: x.price == null ? null : x.price / 100, date: x.date, ord: k + 1}}); });
+        row.forEach((x, k) => { if (x.ord === k + 1) return; gOp({kind: 'item', id: x.id, fields: {vehicle: car, ord: k + 1}}); });
         place();
       };
       const place = () => { const row = sameDay(car, part), i = row.findIndex(x => x.id === part.id); b.querySelector('#mvu').disabled = i <= 0; b.querySelector('#mvd').disabled = i < 0 || i >= row.length - 1; };

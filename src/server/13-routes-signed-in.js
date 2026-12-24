@@ -64,7 +64,7 @@
     // into the account the browser had then. a save made for someone else is refused, and nothing in it is kept
     if (typeof body.as === 'string' && body.as && body.as !== user.username) return err('signed in as someone else', 409);
     const skip = await applyOps(db, user.id, Array.isArray(body.ops) ? body.ops : []);   // (what was left out, for the page to say: a full garage, or a car deleted meanwhile)
-    return json({ ok: true, user: me(user), vehicles: await garageOf(db, user.id, { owner: true, dealer: isDealer(user), phone: isDealer(user) ? dealerOf(user).phone : '' }), ...(skip.full || skip.gone ? { skipped: skip } : {}) });
+    return json({ ok: true, user: me(user), vehicles: await garageOf(db, user.id, { owner: true, dealer: isDealer(user), phone: isDealer(user) ? dealerOf(user).phone : '' }), ...(skip.full || skip.gone || skip.again || skip.stale || skip.lock ? { skipped: skip } : {}) });
   }
 
   // the person's data key (made and locked in their own browser; the server only keeps the locked copies): set the first time, or replaced
@@ -77,7 +77,10 @@
     const dk = dkOk(body.dk); if (!dk) return err('that key isn’t valid');
     if (user.dk_wrapped && !body.reset && body.old !== user.dk_wrapped) return err('your key changed somewhere else. try again', 409);
     const stmts = [db.prepare('UPDATE users SET dk_salt = ?, dk_wrapped = ?, dk_rec = ?, dk_recx = ? WHERE id = ?').bind(dk.salt, dk.wrapped, dk.rec, dk.recx, user.id)];
-    if (body.reset) stmts.push(db.prepare('UPDATE vehicles SET sec = NULL, vin = NULL, title = NULL, reg_expires = NULL, sold_for = NULL WHERE user_id = ?').bind(user.id));   // (start fresh: what was locked under the old key can't be opened, so it goes)
+    // (start fresh: what was locked under the old key can't be opened, so it goes. a public sold price isn't locked and stays. the count of each car's sold price
+    // changes goes up, so a change still waiting on another device, locked with the old key, is left out rather than saved where nothing can open it)
+    // (a start fresh changes every vehicle's private sold price, so each takes a new sold price mark: the page's own, which it puts on its copies too, else one made here)
+    if (body.reset) stmts.push(db.prepare('UPDATE vehicles SET sec = NULL, vin = NULL, title = NULL, reg_expires = NULL, sold_for = NULL, sold_tag = ? WHERE user_id = ?').bind(typeof body.tag === 'string' && /^[\w.-]{1,40}$/.test(body.tag) ? body.tag : 's.' + crypto.randomUUID(), user.id));
     await db.batch(stmts);
     return json({ ok: true, user: me(await db.prepare('SELECT * FROM users WHERE id = ?').bind(user.id).first()) });
   }
@@ -130,10 +133,19 @@
       // new password, and every other device is logged out (this one stays in)
       const t = cookieToken(req), keep = t ? await sha256(t) : '';
       const dk = body.dk ? dkOk(body.dk) : null;   // (the data key locked again by the new password, made in their browser: it changes together with the password)
+      // which key goes with the new password: a first one (the account had none), or the same key locked by the new password, opened with the current one. a
+      // password set through a sign-in link can't open the old key, so it stays, and the locked fields wait for the recovery key, with one exception: a sample account (one
+      // the admin made to hand to someone) with nothing locked at all gets a key of its own and a new recovery key, so whoever it was handed to never needs the admin's.
+      // checked in the write itself: still a sample, its key still the one the page replaced (old), and not one vehicle with a locked blob. otherwise the old key stays
+      const viaLink = user.link_until > now(), dkSet = !dk ? [] : !user.dk_wrapped || !viaLink ? [db.prepare('UPDATE users SET dk_salt = ?, dk_wrapped = ?, dk_rec = ?, dk_recx = ? WHERE id = ?').bind(dk.salt, dk.wrapped, dk.rec, dk.recx, user.id)]
+        : body.fresh && user.sample && typeof body.old === 'string' ? [db.prepare('UPDATE users SET dk_salt = ?1, dk_wrapped = ?2, dk_rec = ?3, dk_recx = ?4, rec_seen = 0 WHERE id = ?5 AND sample = 1 AND dk_wrapped = ?6 AND NOT EXISTS (SELECT 1 FROM vehicles WHERE user_id = ?5 AND sec IS NOT NULL)').bind(dk.salt, dk.wrapped, dk.rec, dk.recx, user.id, body.old)] : [];
+      // the key that comes locked by the new password has to be the one the account has now. a page open since before the key changed on another device (a start fresh, or
+      // the account's first key) put its old one back, and whatever was locked since could never be opened. nothing is changed then, and the page reads the new one
+      if (dk && user.dk_wrapped && !viaLink && (dk.recx || '') !== (user.dk_recx || '')) return err('your key changed somewhere else. try again', 409);
       await db.batch([db.prepare('UPDATE users SET pw_hash = ?, pw_salt = ?, pw_ver = ? WHERE id = ?').bind(npx ? await hashPx(npx, salt) : await hashPw(rawNew, salt), salt, npx ? 2 : 1, user.id),
         db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(user.id, keep),
         db.prepare('UPDATE sessions SET link_until = NULL WHERE user_id = ?').bind(user.id),   // (the link's time is used up)
-        ...(dk ? [db.prepare('UPDATE users SET dk_salt = ?, dk_wrapped = ?, dk_rec = ?, dk_recx = ? WHERE id = ?').bind(dk.salt, dk.wrapped, dk.rec, dk.recx, user.id)] : []),
+        ...dkSet,
         // the admin's new password cancels the backup download key too: the key is made with an admin's sign-in alone, and lasts until another is made, so one made
         // from a sign-in that wasn't the admin's kept downloading every copy after the password that let it in had been changed. the computer that fetches the copies
         // nightly is given a new one (admin, then "make download key")

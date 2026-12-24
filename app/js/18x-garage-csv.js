@@ -9,15 +9,20 @@
 // each color has its hex in the column after it, and the plate its style (the name its chip shows: "whale", "legacy blue"), so a file this makes adds back
 // exactly what was downloaded: a named color keeps its own hex, not the lists' one for that name. columns that only some garages need (accent, the stripes' trim,
 // the registration sticker, a dealer's unit, listing link and stock no., a wrap) are written only when a car has one
-const CSV_HEAD = ['vehicle', 'item', 'bought', 'price', 'status', 'sold on', 'sold for', 'exterior', 'exterior hex', 'wrap', 'wrap hex', 'interior', 'interior hex', 'stripes', 'stripes hex', 'accent', 'accent hex', 'stripe trim', 'stripe trim hex', 'wheels', 'wheels hex', 'brakes', 'brakes hex', 'engine', 'transmission', 'miles', 'vin', 'title no.', 'registration expires', 'registration sticker', 'plate', 'state', 'plate style', 'custom', 'unit', 'listing link', 'stock no.', 'vehicle no.'];   // (custom: a dealer's own row on a listing, written "label: value")
-const CSV_SOME = ['wrap', 'wrap hex', 'accent', 'accent hex', 'stripe trim', 'stripe trim hex', 'registration sticker', 'unit', 'listing link', 'stock no.'];
+const CSV_HEAD = ['vehicle', 'item', 'bought', 'price', 'status', 'sold on', 'sold for', 'sold price public', 'exterior', 'exterior hex', 'wrap', 'wrap hex', 'interior', 'interior hex', 'stripes', 'stripes hex', 'accent', 'accent hex', 'stripe trim', 'stripe trim hex', 'wheels', 'wheels hex', 'brakes', 'brakes hex', 'engine', 'transmission', 'miles', 'vin', 'title no.', 'registration expires', 'registration sticker', 'plate', 'state', 'plate style', 'custom', 'unit', 'listing link', 'stock no.', 'vehicle no.', 'again'];   // (custom: a dealer's own row on a listing, written "label: value")
+// ("again": on a vehicle's row, the vehicle no. of the entry before it in this same file, where the vehicle came back to the garage; never on an item's row)
+// ("sold price public": "yes" on a vehicle whose sold price is public, the price itself in "sold for". a file without it, or a blank, reads back as private)
+const CSV_SOME = ['wrap', 'wrap hex', 'accent', 'accent hex', 'stripe trim', 'stripe trim hex', 'registration sticker', 'unit', 'listing link', 'stock no.', 'again', 'sold price public'];
 // a cell: quoted when it holds a comma, quote or line break; text that a spreadsheet would run as a formula gets a ' in front
 const csvCell = v => { if (v == null) return ''; if (typeof v === 'number') return String(v); let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 // the columns only a dealer's cars have: its template has them from the start (csvSheet), where anyone else's leaves them out with the rest of CSV_SOME
 const CSV_DEALER = ['unit', 'listing link', 'stock no.'];
+// the template: every column a file can have for this kind of garage, "sold price public" too, so it's there to fill in (a download writes it only when needed)
+const csvTpl = dealer => garageCsv([], [...(dealer ? CSV_DEALER : []), 'sold price public']);
 function garageCsv(vs, more){   // (more: columns to write even when no car has one)
   // a dealer's listing link and stock no.: a column each, only when at least one car has one to put in it (and the other columns in CSV_SOME the same way)
-  const HEAD = CSV_HEAD.filter(h => !CSV_SOME.includes(h) || (more || []).includes(h) || vs.some(v => v[{'listing link': 'url', 'stock no.': 'stock'}[h] || h]));
+  const no = new Map(vs.map((v, k) => [v.id, k + 1])), agNo = v => v.id && v.again && no.has(v.again) ? no.get(v.again) : '';   // (the earlier entry's own number in this file)
+  const HEAD = CSV_HEAD.filter(h => !CSV_SOME.includes(h) || (more || []).includes(h) || (h === 'again' ? vs.some(agNo) : vs.some(v => v[{'listing link': 'url', 'stock no.': 'stock', 'sold price public': 'soldPub'}[h] || h])));
   const rows = [HEAD];
   const col = n => HEAD.indexOf(n);
   vs.forEach((v, k) => {
@@ -26,7 +31,7 @@ function garageCsv(vs, more){   // (more: columns to write even when no car has 
       exterior: v.exterior, interior: v.interior, stripes: v.stripes, wheels: v.wheels, brakes: v.brakes, engine: v.engine, transmission: v.transmission, miles: v.miles, custom: v.custom, 'listing link': v.url, 'stock no.': v.stock,
       'exterior hex': v['exterior hex'], wrap: v.wrap, 'wrap hex': v['wrap hex'], 'interior hex': v['interior hex'], 'stripes hex': v['stripes hex'], accent: v.accent, 'accent hex': v['accent hex'], 'stripe trim': v['stripe trim'], 'stripe trim hex': v['stripe trim hex'],
       'wheels hex': v['wheels hex'], 'brakes hex': v['brakes hex'], 'plate style': v['plate style'], 'registration sticker': v['registration sticker'], unit: v.unit,
-      bought: v.bought, price: v.price, status: v.sold ? 'sold' : v.pending ? 'pending' : 'owned', 'sold on': v.soldOn, 'sold for': v.locked ? 'locked' : v.soldFor, 'registration expires': v.locked ? 'locked' : v.reg, 'vehicle no.': k + 1 }).forEach(([h, x]) => { if (col(h) >= 0) r[col(h)] = x; });
+      bought: v.bought, price: v.price, status: v.sold ? 'sold' : v.pending ? 'pending' : 'owned', 'sold on': v.soldOn, 'sold for': v.locked && !v.soldPub ? 'locked' : v.soldFor, 'sold price public': v.soldPub ? 'yes' : '', 'registration expires': v.locked ? 'locked' : v.reg, 'vehicle no.': k + 1, again: agNo(v) }).forEach(([h, x]) => { if (col(h) >= 0) r[col(h)] = x; });
     rows.push(r);
     for (const i of v.items) { const q = Array(HEAD.length).fill(''); q[col('vehicle')] = v.name; q[col('item')] = i.name; q[col('bought')] = i.date; q[col('price')] = i.price; q[col('vehicle no.')] = k + 1; rows.push(q); }
   });
@@ -39,14 +44,16 @@ function garageCsv(vs, more){   // (more: columns to write even when no car has 
 function garageVs(){
   const nm = s => String(s == null ? '' : s).toLowerCase(), tx = s => lc(s == null ? '' : s), num = x => x == null || x === '' || isNaN(+x) ? null : +x;
   const pair = (hex, name) => nm(name) || (hex ? nm(hex) : ''), two = x => Array.isArray(x) ? pair(x[0], x[1]) : '';
-  return S.g.vehicles.map(x => {
+  // (in the garage's saved order, garageOrder: never the order the server last sent them in, which mixes the sold vehicles in among the owned ones, and never a
+  // sort picked on the page. so a vehicle's number doesn't change when it's edited, the page is refreshed, or a list's own numbers are made again by a drag)
+  return garageOrder(S.g.vehicles).map(x => {
     // (an account with no data key keeps the four private fields on the car itself: read from there. a dealer's listing keeps its wheels, brakes, engine,
     // transmission, miles and its own row in `dealer`, not in specs: read from there, the brakes by the name the listing shows)
     const sc = x.sec ? SECV.get(x.id) : null, ok = !x.sec || (sc && sc.s === x.sec), d = ok && sc ? sc.d : x.sec ? {} : x, dl = x.dealer && typeof x.dealer === 'object' ? x.dealer : null, sp = dl || (x.specs && typeof x.specs === 'object' ? x.specs : {});
     const dbr = dl ? (dl.brake ? two(dl.brake) : dl.brakes === 's' ? 'red' : nm(dl.brakes)) : null;
-    return { name: tx(x.name), vin: d.vin || '', title: d.title || '', reg: d.reg_expires || '', locked: !ok, plate: x.plate || '', state: nm(x.state), sold: x.status === 'sold', pending: x.status === 'pending',   /* (a dealer's sale under way: "pending", which the import reads back) */ bought: x.bought || '', price: num(x.price),
-      soldOn: x.sold_on || '', soldFor: num(d.sold_for), exterior: x.paint || x.paint_name ? pair(x.paint, x.paint_name) : '', interior: x.interior || x.interior_name ? pair(x.interior, x.interior_name) : '',   /* (a name with no color yet is written too) */ stripes: x.accent ? pair(x.accent, x.accent_name) : '',
-      wheels: Array.isArray(sp.wheel) && Array.isArray(sp.wheel[0]) ? nm(sp.wheel[1]) || sp.wheel[0].join(' ') : two(sp.wheel), brakes: dl ? dbr : two(sp.brake), engine: tx(sp.engine), transmission: tx(sp.transmission), miles: num(sp.miles), custom: dl && Array.isArray(dl.x) ? dl.x[0] + ': ' + dl.x[1] : '', url: dl ? dl.url || '' : '', stock: dl ? dl.stock || '' : '',
+    return { id: x.id, again: x.again || '', name: tx(x.name), vin: d.vin || '',   /* (id and again: the earlier entry's number in the file, see garageCsv) */ title: d.title || '', reg: d.reg_expires || '', locked: !ok, plate: x.plate || '', state: nm(x.state), sold: x.status === 'sold', pending: x.status === 'pending',   /* (a dealer's sale under way: "pending", which the import reads back) */ bought: x.bought || '', price: num(x.price),
+      soldOn: x.sold_on || '', soldPub: x.sold_pub != null, soldFor: x.sold_pub != null ? num(x.sold_pub) : num(d.sold_for),   /* (a public sold price is in the clear: written even where the locked fields can't be opened) */ exterior: x.paint || x.paint_name ? pair(x.paint, x.paint_name) : '', interior: x.interior || x.interior_name ? pair(x.interior, x.interior_name) : '',   /* (a name with no color yet is written too) */ stripes: x.accent ? pair(x.accent, x.accent_name) : '',
+      wheels: Array.isArray(sp.wheel) && Array.isArray(sp.wheel[0]) ? nm(sp.wheel[1]) || sp.wheel[0].join(' ') : two(sp.wheel), brakes: dl ? dbr : two(sp.brake), engine: tx(sp.engine), transmission: tx(sp.transmission), miles: num(sp.miles), custom: dl && Array.isArray(dl.x) ? dl.x[0] + ': ' + dl.x[1] + (hex6(dl.x[2]) ? ' ' + hex6(dl.x[2]) : '') : '',   /* (its color after the value, "bed: oak wood #e2973a") */ url: dl ? dl.url || '' : '', stock: dl ? dl.stock || '' : '',
       items: (x.items || []).map(i => ({ name: tx(i.name), price: num(i.price), date: i.date || '' })), ...csvMore(x, sp, dl) };
   });
 }
@@ -65,7 +72,7 @@ function garageExport(all){
 function garageLockedSheet(n){
   const can = !!ME.dk && CRY.st !== 'open', of = n === 1 ? 'one vehicle' : n.toLocaleString('en-US') + ' vehicles';
   openSheet(`<div class="sheet-h">some details are locked</div>
-    <p class="hint asktxt">${can ? `the vin, title number, registration and sold price of ${of} are locked on this device. unlock them to put them in the file, or download it without them.` : `the vin, title number, registration and sold price of ${of} can’t be opened on this device, so the file won’t have them.`}</p>
+    <p class="hint asktxt">${can ? `the vin, title number, registration and private sold price of ${of} are locked on this device. unlock them to put them in the file, or download it without them.` : `the vin, title number, registration and private sold price of ${of} can’t be opened on this device, so the file won’t have them.`}</p>
     ${can ? '<button class="primary" id="gunl">unlock</button><button class="secondary" id="gall">download without them</button>' : '<button class="primary" id="gall">download without them</button>'}`, b => {
     const go = () => { if (view === 'profile') render(); garageExport(); };
     if (can) b.querySelector('#gunl').onclick = () => CRY.st === 'lost' ? cryRecoverSheet('', go) : crySheet('unlock', go);
@@ -79,6 +86,6 @@ function csvMore(x, sp, dl){
   const acc = x.accent ? (x.accent_name ? nm(x.accent_name) : nm(x.accent)) : '', isAcc = x.accent && x.accent_kind === 'accent', st = nm(x.state), ps = nm(x.plate_style);
   const look = ps === 'hidden' ? 'hidden' : ps && ps !== 'standard' ? ((PLATE_STYLES_ALL.find(y => y[0] === ps && styleFor(y, st)) || [])[1] || '') : '';
   const brk = dl ? (Array.isArray(dl.brake) ? dl.brake : null) : sp.brake;
-  return { 'exterior hex': nm(x.paint), wrap: x.wrap ? nm(x.wrap_name) || nm(x.wrap) : '', 'wrap hex': nm(x.wrap), 'interior hex': nm(x.interior), stripes: isAcc ? '' : acc, 'stripes hex': isAcc ? '' : nm(x.accent), accent: isAcc ? acc : '', 'accent hex': isAcc ? nm(x.accent) : '',
-    'stripe trim': x.trim ? nm(x.trim_name) || nm(x.trim) : '', 'stripe trim hex': nm(x.trim), 'wheels hex': hx(sp.wheel), 'brakes hex': hx(brk), 'plate style': look, 'registration sticker': x.reg_tag || '', unit: dl ? dl.unit || '' : '' };
+  return { 'exterior hex': nm(x.paint) + (x.paint && hex6(x.paint2) ? ' ' + hex6(x.paint2) : ''), wrap: x.wrap ? nm(x.wrap_name) || nm(x.wrap) : '', 'wrap hex': nm(x.wrap), 'interior hex': nm(x.interior) + (x.interior && hex6(x.interior2) ? ' ' + hex6(x.interior2) : ''), stripes: isAcc ? '' : acc, 'stripes hex': isAcc ? '' : nm(x.accent), accent: isAcc ? acc : '', 'accent hex': isAcc ? nm(x.accent) : '',
+    'stripe trim': x.trim ? nm(x.trim_name) || nm(x.trim) : '', 'stripe trim hex': nm(x.trim), 'wheels hex': hx(sp.wheel), 'brakes hex': hx(brk), 'plate style': look, 'registration sticker': x.reg_tag || '', unit: dl ? dl.unit || '' : unitFit(sp.unit, x.name) };   // (a person's numbered car has one too)
 }

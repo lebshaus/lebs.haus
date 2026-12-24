@@ -54,7 +54,7 @@ function gateAutoOpen(){
   gateOpenT = 0;
   if (ME || !GATE_DESK() || gateTight) return;   // (in a short window it opens over the buttons, so only when it's clicked)
   const head = document.querySelector('main .gdc[data-gk="third"] .vhead[data-act]'); if (!head || head.closest('.gdc.open')) return;
-  gateBmw(head, true);
+  gateBmw(head, GATE_SLOW);
 }
 // does this car's card fit the screen: the name on one line (the short name, "cab", counts) and the paint on one line, its words ending at least the card's own padding (16px,
 // the room the plate keeps to the card's edge) before the plate? measured on a hidden copy at the cards' real width. a car with an interior that doesn't fit that way
@@ -177,7 +177,7 @@ async function gateSwap3(d){
   gate3Busy = true;
   try {
     let old = d.querySelector('.gdc[data-gk="third"]'); const wasOpen = old.classList.contains('open');
-    if (wasOpen) { const head = old.querySelector('.vhead'); await new Promise(r => gateBmw(head, true, r)); old = d.querySelector('.gdc[data-gk="third"]'); }
+    if (wasOpen) { const head = old.querySelector('.vhead'); await new Promise(r => gateBmw(head, GATE_SLOW, r)); old = d.querySelector('.gdc[data-gk="third"]'); }
     if (ME || !d.isConnected || !old) return;
     const pos = (old.className.match(/gdc(\d)/) || [])[1];
     { const t = document.createElement('div'); t.setAttribute('aria-hidden', 'true'); t.style.cssText = `position:fixed;left:-10000px;top:0;width:${w}px;opacity:0;pointer-events:none`; t.innerHTML = gateCard(car, pos); document.body.appendChild(t); await platesReady(t); t.remove(); }
@@ -202,7 +202,7 @@ async function gateSwap3(d){
     n.style.marginTop = ''; n.classList.remove('gswap'); n.classList.add('gdc' + pos);
     const i = GATE_DEMO ? GATE_DEMO.findIndex(x => x.key === 'third') : -1; if (i >= 0) GATE_DEMO[i] = car;   // (the card's own open and close read the car from here)
     gateBusy = false; gateFit(); gateText(); gateBmwArm();
-    if (wasOpen && GATE_DESK() && !gateTight) { const head = n.querySelector('.vhead[data-act]'); if (head) await new Promise(r => gateBmw(head, true, r)); }
+    if (wasOpen && GATE_DESK() && !gateTight) { const head = n.querySelector('.vhead[data-act]'); if (head) await new Promise(r => gateBmw(head, GATE_SLOW, r)); }
   } finally { gate3Busy = false; gateBusy = false; }
 }
 // a phone's swipe: a finger dragged sideways on one of the top two cards brings the next car in from the list, as the timed swap does. it counts as a swipe once the
@@ -265,7 +265,7 @@ const gateCard = (v, pos) => vehCard(Object.assign({id: 'gate' + pos, parts: []}
 let gatePre = false;
 function gatePrerender(){
   if (gatePre || ME) return; gatePre = true;
-  const d = document.createElement('div'); d.setAttribute('aria-hidden', 'true');
+  const d = document.createElement('div'); d.setAttribute('aria-hidden', 'true'); d.setAttribute('data-nosnippet', '');   // (as gateHTML's: its words are the sample garage's)
   d.style.cssText = 'position:fixed;left:-10000px;top:0;width:560px;opacity:0;pointer-events:none;contain:strict;height:400px';
   d.innerHTML = `<div class="gdemo">${gateList().map(gateCard).join('')}</div>`; document.body.appendChild(d); fitPlates(d);
   setTimeout(() => d.remove(), 10000);
@@ -428,21 +428,24 @@ function gateBmwArm(cb){
   head.classList.toggle('still', !ok); if (ok) head.setAttribute('data-act', 'veh'); else { head.removeAttribute('data-act'); head.setAttribute('tabindex', '-1'); }
 }
 let gateBusy = false, gateMobT = 0;
-const GATE_MOB_MS = 800;   // [estimate] (a phone's words and buttons fade out over 1s (the card starts at 800ms, when that soft easing has them all but gone) and back in over 1s once it has closed; the card itself takes 800ms (estimates: the desktop's 1.5s was too slow, the page's own 240ms too quick))
-// the third card grows down into the space above the words and nothing else moves: while it grows, its bottom margin shrinks by the same amount, so the page's layout height never changes
-function gateBmw(el, slow, done){
+// [estimate] (the third card pressed open or shut takes 800ms, on every screen, on the same soft easing as when it opens by itself: that one's 1.5s is too slow for a press, a
+// garage's own .25s too quick. on a phone, or in a window too short for the open card and the words together, the words and buttons fade out as it starts and come back over 1s once it has shut)
+const GATE_TAP_MS = 800;
+// the third card grows down into the space above the words and nothing else moves: while it grows, its bottom margin shrinks by the same amount, so the page's layout height never changes.
+// (`ms`: how long it takes, GATE_SLOW by itself, GATE_TAP_MS when it's pressed. always on the slow easing, never a garage card's own quick one)
+function gateBmw(el, ms, done){
   const sec = el.closest('.veh'), v = gateDemo().find(x => x.key === 'third'); if (!sec || !v || gateBusy) return;
   const pos = (sec.className.match(/gdc(\d)/) || [])[1], k = 'gate' + 'gate' + pos, on = !openVeh[k], h0 = sec.getBoundingClientRect().height, m0 = parseFloat(getComputedStyle(sec).marginBottom) || 0;
   const swap = (mb) => { openVeh[k] = on; const w = document.createElement('div'); w.innerHTML = gateCard(v, pos); const c = w.firstElementChild; c.style.cssText = sec.style.cssText; c.style.marginBottom = mb == null ? '' : mb + 'px'; sec.replaceWith(c); const d = document.querySelector('main .gdemo'); fitPlates(d); fitPaint(d.parentNode); return c; };
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches || SITE.cardanim === false;
   const run = (c, h, mb, after) => {   // c grows from its height to h, its bottom margin from m to mb
     gateBusy = true; const from = on ? h0 : c.getBoundingClientRect().height, m = on ? m0 : parseFloat(getComputedStyle(c).marginBottom) || 0;
-    const a = still ? null : c.animate([{height: from + 'px', marginBottom: m + 'px'}, {height: h + 'px', marginBottom: mb + 'px'}], {duration: slow ? (+slow > 1 ? +slow : GATE_SLOW) : VEH_MS, easing: slow ? GATE_SLOW_EASE : VEH_EASE});
+    const a = still ? null : c.animate([{height: from + 'px', marginBottom: m + 'px'}, {height: h + 'px', marginBottom: mb + 'px'}], {duration: ms, easing: GATE_SLOW_EASE});
     const end = () => { if (!gateBusy) return; gateBusy = false; after(); gateBmwArm(); if (done) done(); };
     if (a) a.finished.then(end).catch(end); else end();
   };
-  if (on) { const c = swap(-0), h1 = c.getBoundingClientRect().height, b = c.querySelector('.vbody'); c.style.marginBottom = m0 + 'px'; if (b) { if (+slow > 1) b.style.setProperty('--vin', +slow + 'ms'); b.classList.add('vin', ...(slow ? ['slow'] : [])); } run(c, h1, m0 - (h1 - h0), () => { c.style.marginBottom = (m0 - (h1 - h0)) + 'px'; }); }
-  else { const b = sec.querySelector('.vbody'), hb = b ? b.getBoundingClientRect().height : 0; if (b) { b.style.setProperty('--vout', (slow ? (+slow > 1 ? +slow : GATE_SLOW) : VEH_MS) + 'ms'); b.classList.add('vout'); } run(sec, h0 - hb, m0 + hb, () => { swap(null); }); }
+  if (on) { const c = swap(-0), h1 = c.getBoundingClientRect().height, b = c.querySelector('.vbody'); c.style.marginBottom = m0 + 'px'; if (b) { b.style.setProperty('--vin', ms + 'ms'); b.classList.add('vin', 'slow'); } run(c, h1, m0 - (h1 - h0), () => { c.style.marginBottom = (m0 - (h1 - h0)) + 'px'; }); }
+  else { const b = sec.querySelector('.vbody'), hb = b ? b.getBoundingClientRect().height : 0; if (b) { b.style.setProperty('--vout', ms + 'ms'); b.classList.add('vout'); } run(sec, h0 - hb, m0 + hb, () => { swap(null); }); }
 }
 // (data-nosnippet: a search engine's result takes none of the sample garage's words, so it shows the page's description instead)
 function gateHTML(){

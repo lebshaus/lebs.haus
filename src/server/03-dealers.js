@@ -37,7 +37,7 @@ const vdealerIn = d => {   // (a car's listing details, from the vehicle card)
   const o = { miles: mi == null || mi < 0 ? null : Math.min(Math.round(mi), 9999999), stock: String(d.stock || '').trim().slice(0, 20), transmission: lc(String(d.transmission || '').trim()).slice(0, TXT_MAX),
     url: urlOk(d.url), wheel: w, brakes: DEALER_BRAKES.includes(d.brakes) || /^pccb (black|red|silver|gunmetal|yellow)$/.test(String(d.brakes || '')) ? d.brakes : '',   /* ("pccb black": ceramics with calipers in that color) */ engine: lc(String(d.engine || '').trim()).slice(0, TXT_MAX), unit: unitOk(d.unit),
     brake: Array.isArray(d.brake) && HEX_RE.test(String(d.brake[0] || '')) ? [String(d.brake[0]).toLowerCase(), String(d.brake[1] || '').trim().toLowerCase().slice(0, TXT_MAX)] : null,
-    x: Array.isArray(d.x) && String(d.x[0] || '').trim() && String(d.x[1] || '').trim() ? [lc(String(d.x[0]).trim()).slice(0, 12), lc(String(d.x[1]).trim()).slice(0, TXT_MAX)] : null };   // (a row of the dealer's own naming, [label, value], in the brakes' place on the card)   // (calipers in a color of their own: [hex, name])
+    x: Array.isArray(d.x) && String(d.x[0] || '').trim() && String(d.x[1] || '').trim() ? [lc(String(d.x[0]).trim()).slice(0, 12), lc(String(d.x[1]).trim()).slice(0, TXT_MAX), ...(typeof d.x[2] === 'string' && /^#[0-9a-f]{6}$/i.test(d.x[2]) ? [d.x[2].toLowerCase()] : [])] : null };   // (the row's own color, a third part, where it has one: that car's alone, never a color for the lists)   // (a row of the dealer's own naming, [label, value], in the brakes' place on the card)   // (calipers in a color of their own: [hex, name])
   return JSON.stringify(o);
 };
 // any car's own details, from its card (json in vehicles.specs): transmission, engine, and the wheels' and brakes' colors, each [hex, name]. miles: always null
@@ -45,20 +45,20 @@ const vdealerIn = d => {   // (a car's listing details, from the vehicle card)
 const vspecsIn = d => {
   if (!d || typeof d !== 'object') return null;
   const col = x => Array.isArray(x) && HEX_RE.test(String(x[0] || '')) ? [String(x[0]).toLowerCase(), String(x[1] || '').trim().toLowerCase().slice(0, TXT_MAX)] : null;
-  const o = { miles: null, transmission: lc(String(d.transmission || '').trim()).slice(0, TXT_MAX), engine: lc(String(d.engine || '').trim()).slice(0, TXT_MAX), wheel: col(d.wheel) || (Array.isArray(d.wheel) && Array.isArray(d.wheel[0]) && d.wheel[0].length === 2 && d.wheel[0].every(x => HEX_RE.test(String(x || ''))) ? [d.wheel[0].map(x => String(x).toLowerCase()), String(d.wheel[1] || '').trim().toLowerCase().slice(0, TXT_MAX)] : null), brake: col(d.brake) };   // (two-color wheels: [[hex, hex], name], as a dealer's)
-  return !o.transmission && !o.engine && !o.wheel && !o.brake ? null : JSON.stringify(o);
+  const o = { miles: null, transmission: lc(String(d.transmission || '').trim()).slice(0, TXT_MAX), engine: lc(String(d.engine || '').trim()).slice(0, TXT_MAX), wheel: col(d.wheel) || (Array.isArray(d.wheel) && Array.isArray(d.wheel[0]) && d.wheel[0].length === 2 && d.wheel[0].every(x => HEX_RE.test(String(x || ''))) ? [d.wheel[0].map(x => String(x).toLowerCase()), String(d.wheel[1] || '').trim().toLowerCase().slice(0, TXT_MAX)] : null), brake: col(d.brake), unit: unitOk(d.unit) };   // (unit: a numbered car's build number, "076/600"; the page offers it only for the cars it knows are numbered)   // (two-color wheels: [[hex, hex], name], as a dealer's)
+  return !o.transmission && !o.engine && !o.wheel && !o.brake && !o.unit ? null : JSON.stringify(o);
 };
 const vdealerOut = (v) => { const o = Object.assign({ miles: null, stock: '', transmission: '', url: '', wheel: null, brakes: '', brake: null }, jsonOf(v.dealer) || {}, { sold: v.status === 'sold', pending: v.status === 'pending' }); delete o.buy; return o; };   // (pending: a sale under way. the listing stays with the cars for sale; its price isn't sent to anyone but the dealer, see garageOf)
 //   // (a buy link saved by an earlier version is never sent)
 
 
-// every named color a dealer gives a car (its paint, stripes, wheels and interior) joins the site's lists of named colors, and stays when the car goes:
-// settings `dcolors`, {e: paints, stripes and wheels, i: interiors}, each [name, #rrggbb], a name once per list. a dealer's hex for a name is a correction: the latest saved
-// replaces the one before, here and in the admin's own list (`colors`) where that name is, and the page puts it over the site's list. `fresh`: only names not yet kept (the
-// admin page's gathering of older cars, which mustn't undo a newer hex)
-// a color belongs to the car's make. the lists are porsche's, the main list every make uses; a color saved on another make's car is kept as
-// [name, #rrggbb, make]: the page lists it for every make while the main list has no such name, and where it does, the make's own hex is used for that make's cars only
-// (two makes' "carmine red"). corrections to the main list, and to the admin's, come only from the main list's makes
+// the site's shared named colors beside the built-in lists: settings `dcolors`, {e: paints and stripes, i: interiors, w: wheel finishes}, each [name, #rrggbb] or
+// [name, #rrggbb, make], a name once per list and make. a color gets there only when the admin approves it (/api/admin/colors/add): saving, importing or deleting a
+// vehicle never changes these lists, a dealer's too. the colors on a dealer's cars are read only when the admin asks to review them (/api/admin/colors/new), and
+// nothing of that review is kept but what was approved (`dcolors`) and what was dismissed (`colno`).
+// e and i also hold what dealers' cars brought before that, kept as they are: wheels saved then are in e, with the paints, and stay there.
+// a color belongs to the car's make. the lists are porsche's, the main list every make uses; a color of another make's car is kept as [name, #rrggbb, make]: the page
+// lists it for every make while no list has such a name, and where one does, the make's own hex is used for that make's cars only (two makes' "carmine red")
 const MAKE_SAME = dict({ 'mercedes-benz': 'mercedes', benz: 'mercedes', vw: 'volkswagen', chevy: 'chevrolet' });
 // a car's make from its name: the first word after the year ("2011 porsche 911" porsche, "2001 mercedes-benz sl500" mercedes). '' for porsche and for a name that starts
 // with a model number ("2019 911 r"): the main list
@@ -68,28 +68,36 @@ const carMake = n => { const w = String(n || '').toLowerCase().replace(/\b(19|20
 const PROG_WORDS = ['q by aston martin', 'sv bespoke', 'tailor made', 'ad personam', 'sonderwunsch', 'manufaktur', 'individual', 'fuoriserie', 'exclusive', 'mulliner', 'designo', 'bespoke', 'pts', 'cxx', 'mso', 'svo'];
 const PROG_LEAD = new RegExp('^((' + PROG_WORDS.map(w => w.replace(/ /g, '\\s+')).join('|') + ')\\s+(?=\\S))+');
 const progOff = n => String(n || '').replace(PROG_LEAD, '');
-const dcolorRows = (v, f) => { const d = jsonOf(v.dealer) || {}, e = [], i = [], mk = carMake(v.name), one = (list, n, h, ...ks) => { if (f && !ks.some(k => k in f)) return; n = progOff(String(n || '').trim().toLowerCase()); h = String(h || '').toLowerCase(); if (n && n[0] !== '#' && !n.includes('/') && n.length <= 56 && /^#[0-9a-f]{6}$/.test(h)) list.push(mk ? [n, h, mk] : [n, h]); };
-  one(e, v.paint_name, v.paint, 'paint', 'paint_name'); one(i, v.interior_name, v.interior, 'interior', 'interior_name');   // (the exterior, the interior and the wheels only: a stripes' or trim's name is that car's own, not a paint for the lists)
-  if (Array.isArray(d.wheel) && typeof d.wheel[0] === 'string') one(e, d.wheel[1], d.wheel[0], 'dealer');   // (f: the fields just saved; a color is taken only when its own fields were, so saving a car's price never puts back an older hex)   // (a two-tone wheel's name is the pair's, not one color's)
-  return { e, i }; };
-async function dcolorsAdd(db, rows, fresh) {
-  if (!rows.length) return;
-  const read = async k => { try { const o = JSON.parse(((await db.prepare('SELECT v FROM settings WHERE k = ?').bind(k).first()) || {}).v || 'null'); if (o && Array.isArray(o.e) && Array.isArray(o.i)) return o; } catch (e) {} return { e: [], i: [] }; };
-  const cur0 = await read('dcolors'), cur = dcolorsClean(cur0), adm = fresh ? null : await read('colors'); let ch = JSON.stringify(cur) !== JSON.stringify(cur0), cha = false;
-  // a color the admin took off (`coldel`, "list|make|name") isn't gathered back from older cars; a car saved with it again brings it back
-  let del = []; try { const o = JSON.parse(((await db.prepare("SELECT v FROM settings WHERE k = 'coldel'").first()) || {}).v || '[]'); if (Array.isArray(o)) del = o; } catch (e) {} const del0 = del.length;
-  for (const r of rows) for (const k of ['e', 'i']) for (const x of r[k]) {
-    const dk = k + '|' + (x[2] || '') + '|' + x[0]; if (del.includes(dk)) { if (fresh) continue; del = del.filter(y => y !== dk); }
-    const j = cur[k].findIndex(y => y[0] === x[0] && (y[2] || '') === (x[2] || ''));   // (the same name and the same make: another make's color of that name is its own)
-    if (j < 0) { if (cur[k].length < 1500) { cur[k].push(x); ch = true; } }
-    else if (!fresh && cur[k][j][1] !== x[1]) { cur[k][j] = x; ch = true; }
-    if (adm && !x[2]) { const a = adm[k].findIndex(y => y[0] === x[0]); if (a >= 0 && adm[k][a][1] !== x[1]) { adm[k][a] = x; cha = true; } }
+// a dealer's car's named colors, each [list, make, name, #rrggbb]: its paint (e), its interior (i) and its wheels' finish (w). only a name with a color of its own: no
+// color without a name, no name that is a hex or several colors' names ("black/machined"), and never a two-tone wheel (its name is the pair's, not one color's).
+// a stripes' or trim's name is that car's own, not a color for the lists
+const dcolorRows = v => { const d = jsonOf(v.dealer) || {}, out = [], mk = carMake(v.name), one = (l, n, h) => { n = progOff(String(n || '').trim().toLowerCase()); h = String(h || '').toLowerCase(); if (n && n[0] !== '#' && !/[\/|]/.test(n) && n.length <= 56 && /^#[0-9a-f]{6}$/.test(h)) out.push([l, mk, n, h]); };
+  if (!v.paint2) one('e', v.paint_name, v.paint); if (!v.interior2 && !/&/.test(String(v.interior_name || ''))) one('i', v.interior_name, v.interior);   // (a two-tone interior, two colors saved or two names joined, is that car's own) (a two-tone paint with two colors saved too)
+  if (Array.isArray(d.wheel) && typeof d.wheel[0] === 'string') one('w', d.wheel[1], d.wheel[0]);
+  return out; };
+// a color sent by the admin to approve or dismiss: {l: list, mk: make ('' for the main list), n: name, h: #rrggbb}, or null when any part isn't right
+const COL_LISTS = ['e', 'i', 'w'], COL_MAX = 1500, COLNO_MAX = 3000;
+const colorIn = c => { if (!c || typeof c !== 'object' || !COL_LISTS.includes(c.l) || typeof c.mk !== 'string' || typeof c.n !== 'string' || typeof c.h !== 'string') return null;
+  const mk = c.mk.trim().toLowerCase(), n = progOff(c.n.trim().toLowerCase()), h = c.h.toLowerCase();
+  return mk.length <= 24 && !/[\s|\/]/.test(mk) && n && n.length <= 56 && n[0] !== '#' && !/[\/|]/.test(n) && /^#[0-9a-f]{6}$/.test(h) ? { l: c.l, mk, n, h } : null; };
+const colorKey = c => c.l + '|' + c.mk + '|' + c.n + '|' + c.h;
+const jsonList = t => { try { const a = JSON.parse(t || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch (e) { return []; } };
+// a settings value read, changed and written back only if no other request has written it in between; tried again on the newer value when one has. (two requests
+// changing one list at the same moment would otherwise each write the list it read, and the first one's change would be gone.) `fn`: the old text → the new, or null
+// for no change. false when it never got through
+async function settingChange(db, k, fn) {
+  for (let n = 0; n < 40; n++) {
+    if (n) await new Promise(r => setTimeout(r, Math.random() * 15 * Math.min(n, 8)));   // (a short wait of an uneven length, longer each time: several at once don't keep meeting)
+    const row = await db.prepare('SELECT v FROM settings WHERE k = ?').bind(k).first(), nv = fn(row ? row.v : null);
+    if (nv == null || (row && nv === row.v)) return true;
+    const r = row ? await db.prepare('UPDATE settings SET v = ? WHERE k = ? AND v IS ?').bind(nv, k, row.v).run() : await db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO NOTHING').bind(k, nv).run();
+    if (r.meta && r.meta.changes) return true;
   }
-  if (del.length !== del0) await db.prepare("INSERT INTO settings (k, v) VALUES ('coldel', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(del)).run();
-  if (ch) await db.prepare("INSERT INTO settings (k, v) VALUES ('dcolors', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(cur)).run();
-  if (cha) await db.prepare("INSERT INTO settings (k, v) VALUES ('colors', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify({ e: adm.e, i: adm.i })).run();
+  return false;
 }
+// a color the admin dismissed, kept in settings `colno` (COLNO_MAX of them at most: the oldest goes when a new one comes to a full list)
+const colorNo = (db, c) => settingChange(db, 'colno', old => { const o = jsonList(old), k = colorKey(c); return o.includes(k) ? null : JSON.stringify(o.concat(k).slice(-COLNO_MAX)); });
 // the kept dealer colors without what shouldn't be there: a name with a program's word before it ("pts ", "cxx ", "designo "...: the pill's word, not the color's), and a name that is several
 // colors' names ("blue/yellow", a two-tone or outlined wheel's "black/machined"); a name kept twice (for the same make), once.
-const dcolorsClean = o => { const out = { e: [], i: [] }; for (const k of ['e', 'i']) for (const x of (o && Array.isArray(o[k]) ? o[k] : [])) { if (!Array.isArray(x)) continue;
+const dcolorsClean = o => { const out = { e: [], i: [], w: [] }; for (const k of COL_LISTS) for (const x of (o && Array.isArray(o[k]) ? o[k] : [])) { if (!Array.isArray(x)) continue;
   const n = progOff(String(x[0] || '').trim().toLowerCase()), mk = typeof x[2] === 'string' && x[2] ? x[2].slice(0, 24) : ''; if (!n || n.includes('/') || out[k].some(y => y[0] === n && (y[2] || '') === mk)) continue; out[k].push(mk ? [n, x[1], mk] : [n, x[1]]); } return out; };

@@ -1,4 +1,4 @@
-const APP_VER = '3.288';
+const APP_VER = '3.353';
 // the site's name, a letter at a time: a mark that belongs to the sign before it (U+FE0E, which asks for a sign's plain text drawing) stays with it, so the wordmark's own letters draw the sign as the rest of the page does
 const NAME_CH = [...SITE_ID.name].reduce((a, c) => { if (/[\ufe00-\ufe0f]/.test(c) && a.length) a[a.length - 1] += c; else a.push(c); return a; }, []);
 // what the page says when the server can't be reached: the site's own name, from site.json (SITE_ID is made by tools/build.js)

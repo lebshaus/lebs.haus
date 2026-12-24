@@ -34,8 +34,8 @@ function profileHTML(){
     ${cryRowHTML()}
     <div class="row"><button class="rowbtn" data-act="export">download your garage</button></div>${typeof profileExtraRows === 'function' ? profileExtraRows() : ''}
     <div class="row"><button class="rowbtn" data-act="csvimp">add from a csv</button></div>
-    ${isAdmin() ? `<div class="row tap ivr" data-act="ivmake"><span class="k wide uvk">invite a friend</span>${IV_GEN}</div>`   // (admin: no real code; a tap plays the animation, another hides it)
-      : `<div class="row ivr ${ME.invite ? '' : 'tap'}" ${ME.invite ? '' : 'data-act="ivmake"'}><span class="k wide uvk">invite a friend</span>${ME.invite ? '' : IV_GEN}${ME.invite ? `${IV_CP}<button class="ivcode mono ${ME.invite.frozen ? 'off' : ''}" data-act="ivcode" aria-label="copy your invite link"><span class="ivt">${esc(ME.invite.code)}</span></button>` : ''}</div>`}
+    ${isAdmin() ? `<div class="row tap ivr" data-act="ivmake"><span class="k wide uvk">invite<span class="ivf"> a friend</span></span>${IV_GEN}</div>`   // (admin: no real code; a tap plays the animation, another hides it)
+      : `<div class="row ivr ${ME.invite ? '' : 'tap'}" ${ME.invite ? '' : 'data-act="ivmake"'}><span class="k wide uvk">invite<span class="ivf"> a friend</span></span>${ME.invite ? '' : IV_GEN}${ME.invite ? `${IV_CP}<button class="ivcode mono ${ME.invite.frozen ? 'off' : ''}" data-act="ivcode" aria-label="copy your invite link"><span class="ivt">${esc(ME.invite.code)}</span></button>` : ''}</div>`}
     <div class="row"><button class="rowbtn" data-act="feedback">submit feedback</button></div>
     <div class="row"><button class="rowbtn out" data-act="logout">log out</button></div>
     ${isAdmin() ? '' : '<div class="row"><button class="rowbtn dim" data-act="delacct">delete account</button></div>'}
@@ -73,7 +73,9 @@ const privHint = on => {
   if (on) return `<span class="pl"><i class="vis g"></i>others see:</span> your color and username only`;   // no periods in the note
   const shown = parts.filter(x => x[1]).map(x => [x[0]]), hidden = parts.filter(x => !x[1]).map(x => [x[0]]);
   return `<span class="pl"><i class="vis g"></i>others see:</span> your ${pwList('s', shown)}`
-    + `<br><br><span class="pl"><i class="vis r"></i>only you see:</span> your ${pwList('h', [...hidden, ['sold prices'], ['vin'], ['title', [{t: 'title'}, {t: 'no', wl: 1}]], ['reg', [{t: 'registration'}, {t: 'expiration', wl: 1}, {t: 'date', wl: 1}]]])}`
+    + `<br><br><span class="pl"><i class="vis r"></i>only you see:</span> your ${pwList('h', [...hidden, ['sold prices', [{t: 'private'}, {t: 'sold'}, {t: 'prices'}]], ['vin'], ['title', [{t: 'title'}, {t: 'no', wl: 1}]], ['reg', [{t: 'registration'}, {t: 'expiration', wl: 1}, {t: 'date', wl: 1}]]])}`
+    // (a sold price made public in its vehicle's editor isn't one of the prices "hide prices" hides: said here, where those switches are)
+    + `<br><br>hide prices covers purchase and item prices: a sold price you make public still shows with its sold vehicle`
     // (the one thing a plate can say of the registration: its stickers, a chip on the looks that wear them, show the month and the year and never the day)
     + `<br><br>optional registration stickers can be turned on for certain plates: they show the month and year, never the date`;
 };
@@ -386,9 +388,10 @@ function askSheet(o){
   return new Promise(res => {
     let done = false; const fin = v => { if (!done) { done = true; res(v); } };
     openSheet(`<div class="sheet-h">${esc(o.title)}</div>${o.text ? `<p class="hint asktxt">${esc(o.text)}</p>` : ''}
-      ${o.secret ? `<input id="asec" class="field raw" type="password" placeholder="${esc(o.secret)}" autocomplete="off" autocapitalize="none" spellcheck="false">` : ''}
+      ${o.secret ? `<input id="asec" class="field raw asec" type="text" placeholder="${esc(o.secret)}" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-lpignore="true">` : ''}
       <button class="primary ${o.danger ? 'askdanger' : view === 'admin' ? 'apc' : ''}" id="ayes">${esc(o.yes || 'ok')}</button><button class="ghostbtn" id="ano">${esc(o.no || 'cancel')}</button>`, b => {
       // (`secret`: a box to type something secret in, its placeholder; the answer is then what was typed, and an empty box gets the red outline)
+      // (the box is a text box whose letters are drawn as dots, not a password box: a browser fills a password box with the account's saved password, and would offer to save what is typed there as the account's)
       const sec = b.querySelector('#asec');
       if (sec) { sec.focus(); sec.addEventListener('input', () => sec.classList.remove('bad')); sec.addEventListener('keydown', e => { if (e.key === 'Enter') b.querySelector('#ayes').click(); }); }
       b.querySelector('#ayes').onclick = () => { if (sec && !sec.value.trim()) { sec.classList.add('bad'); sec.focus(); return; } fin(sec ? sec.value.trim() : true); closeSheet(); };
@@ -434,7 +437,7 @@ function dealerSheet(){
     <input id="dphone" class="field" placeholder="phone (shown for “call for price”)" inputmode="tel" autocomplete="off" maxlength="24" value="${esc(d.phone || '')}" aria-label="phone number">
     <div class="pgh apriv">locations</div>
     <div id="dlocs">${(d.places || []).map(([st, pl]) => locRow(st, pl)).join('')}</div>
-    <div class="pchips"><button type="button" class="pchip" id="dladd">+ location</button></div>
+    <div class="pchips"><button type="button" class="pchip plus" id="dladd">+ location</button></div>
     <p class="hint dlhint">a vehicle’s plate state says which location it’s at. with two or more, your profile gets a filter.</p>
     <button class="primary" id="ok">save</button>`, b => {
     const box = b.querySelector('#dlocs');
@@ -486,14 +489,15 @@ function plateReqSheet(){
     };
   });
 }
-function pwSheet(){
+function pwSheet(then){   // (then: what to do once the password is set and the key is here, for the private details that asked for it)
   // signed in with a link from the admin a moment ago (the server allows it for a short time, and says how long): there is no current password to type, only the new one
-  const viaLink = pwFresh();
+  // (fresh: a sample account handed over with nothing locked, whose new password makes it a key of its own: freshKeyOk)
+  const viaLink = pwFresh(), fresh = viaLink && freshKeyOk();
   openSheet(`<div class="sheet-h">${viaLink ? 'set password' : 'change password'}</div>
     ${viaLink ? '' : '<input id="p0" class="field raw" type="password" placeholder="current password" autocomplete="current-password" autocapitalize="none" spellcheck="false">'}
     <input id="p1" class="field raw" type="password" placeholder="new password (8+ characters)" autocomplete="new-password">
     <input id="p2" class="field raw" type="password" placeholder="new password again" autocomplete="new-password">
-    <p class="hint pwnote">changing it logs you out on your other devices.${viaLink && ME.dk ? ' your vin, title, registration and sold prices stay locked until you enter your recovery key.' : ''}</p>
+    <p class="hint pwnote">${then ? 'your private details are locked with your password, so set one first. ' : ''}changing it logs you out on your other devices.${viaLink && ME.dk && !fresh ? ' your vin, title, registration and private sold prices stay locked until you enter your recovery key.' : ''}</p>
     <button class="primary" id="ok">save</button>`, b => {
     b.querySelector(viaLink ? '#p1' : '#p0').focus();
     b.querySelector('#ok').onclick = async () => {
@@ -504,25 +508,28 @@ function pwSheet(){
       // the data key moves to the new password together with it (made here, in the browser): opened with the current password, made new when there isn't one yet, and left
       // locked when there was no current password to open it with (a sign-in link): the password still changes and the recovery key is what opens them after
       const ok2 = b.querySelector('#ok'); ok2.disabled = true;
-      let dk = null, made = null, reopen = false;
+      let dk = null, made = null, reopen = false; const old = ME.dk ? ME.dk.wrapped : null;
       try {
-        if (!ME.dk) { made = await cryMake(a); dk = made.dk; }
+        if (!ME.dk || fresh) { made = await cryMake(a); dk = made.dk; }
         else if (viaLink) reopen = true;
         else { const raw = await cOpenPw(cur, ME.dk), salt = cB64(cRnd(16)); dk = {salt, wrapped: await cSeal(await cKek(a, salt), raw, 'key'), rec: ME.dk.rec, recx: ME.dk.recx}; }
-      } catch (e) { dk = null; reopen = !!ME.dk; }
+      } catch (e) { dk = null; made = null; reopen = !!ME.dk; }
       // (the new password and the current one go as their stretched values, see pwX. the current one also goes as itself while the account's hash is still the first version,
       // and for the admin, whose admin code can stand in for it)
       let body;
-      try { body = {npx: await pwX(a, ME.username), dk, ...(viaLink ? {link: 1} : {cpx: await pwX(cur, ME.username), ...(ME.pv !== 2 || isAdmin() ? {current: cur} : {})})}; }
+      try { body = {npx: await pwX(a, ME.username), dk, ...(fresh && made ? {fresh: 1, old} : {}), ...(viaLink ? {link: 1} : {cpx: await pwX(cur, ME.username), ...(ME.pv !== 2 || isAdmin() ? {current: cur} : {})})}; }
       catch (e) { ok2.disabled = false; toast('couldn’t lock your password on this device'); return; }
       const saved = await setProfile(body, 'password changed');
       ok2.disabled = false;
       if (saved) {
         delete S.meta.linkUntil; persist(); closeSheet();
-        if (made) { await cryUse(made.raw); await cryDecryptAll(); cryMigrate(); }   // (no sheets: the recovery key is in the profile, and "unlock private fields" there takes the recovery key)
-        else if (reopen) { await cForget(ME.username); CRY.key = null; CRY.st = 'lost'; }
+        // (no sheets: the recovery key is in the profile, and "unlock private fields" there takes the recovery key. a key made here is used only once the
+        // server has taken it: a sample's own key it didn't take (something was locked meanwhile, or it's no longer a sample) leaves the old one, as a link's password does)
+        if (made && ME.dk && ME.dk.wrapped === made.dk.wrapped) { await cryUse(made.raw); await cryDecryptAll(); cryMigrate(); }
+        else if (reopen || made) { await cForget(ME.username); CRY.key = null; CRY.st = ME.dk ? 'lost' : 'none'; }
         if (view === 'profile') render();
-      } else if (viaLink) { const m = await api('me').catch(() => null); if (m && m.ok) { noteLink(m.user); persist(); } }   // (the link's time may be up: the page asks)
+        if (then && CRY.key) then();
+      } else { const m = await api('me').catch(() => null); if (m && m.ok && m.user) { if (viaLink) { noteLink(m.user); persist(); } else setMe(m.user); } }   // (the link's time may be up: the page asks. or the account's key changed on another device: it's read again, so saving once more locks the right one)
     };
   });
 }

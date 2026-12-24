@@ -22,9 +22,9 @@
       const pub = rows.filter(u => !(SITE_NAMES.includes(u.username) && u.username !== q) && !u.private), sums = await garageSums(db, pub);   // lebs.haus's own profiles only come up on their exact name (abc, not a or ab)
       for (const u of rows) { if (each) each(u);
         if (SITE_NAMES.includes(u.username) && u.username !== q) continue;
-        if (u.private) { if (u.username === q) results.push({ username: u.username, color: u.color, verified: !!u.verified, private: true }); }   // search shows you exactly what it shows everyone else
+        if (u.private) { if (u.username === q) results.push({ username: u.username, color: u.color, verified: !!u.verified, sample: !!u.sample, private: true }); }   // search shows you exactly what it shows everyone else
         else { const n = sums.get(u.id);   // counts and totals: current vehicles only (a dealer's count is of the listings its page shows)
-          results.push({ username: u.username, color: u.color, verified: !!u.verified, private: false, vehicles: n.vehicles, total: u.hide_prices || isDealer(u) ? null : n.cents, dealer: isDealer(u) }); }   // (a dealer's stock isn't an "all in" total)
+          results.push({ username: u.username, color: u.color, verified: !!u.verified, sample: !!u.sample, private: false, vehicles: n.vehicles, total: u.hide_prices || isDealer(u) ? null : n.cents, dealer: isDealer(u) }); }   // (a dealer's stock isn't an "all in" total)
         if (results.length >= 20) break; }
     };
     if (all) {

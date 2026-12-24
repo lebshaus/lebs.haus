@@ -5,6 +5,9 @@ the code in this repository is under the mit license (`LICENSE`). these parts ca
 inter (`public/fonts/inter.woff2`)
 copyright 2016 the inter project authors (https://github.com/rsms/inter), under the sil open font license 1.1. the license is in `public/fonts/LICENSE.txt`.
 
+acorn (`tools/acorn/acorn.js`)
+copyright 2012-2022 by its contributors (https://github.com/acornjs/acorn), under the mit license in `tools/acorn/LICENSE`. version 8.19.2, unchanged. `tools/build.js` reads the scripts with it to take the notes out of what a browser is sent. it runs only while building: nothing of it is sent to a browser or runs on the server.
+
 paint names and colors (`app/js/14-colors.js` and the lists beside it, `app/js/14m-make-paints.js`)
 the names and paint codes are the car makers' own, and belong to them. the hex values are how each color looks on a screen, not the makers' specifications: most were read from the makers' own swatches, configurators and brochures. the hexes of porsche's colors in the main list are this project's own picks, most made by eye from photos of real cars. the list of their names was put together with the help of the public paint chips page of the color wiki at rennbow.org (https://www.rennbow.org/paint-chips), and many of those photos are in its gallery: thanks to the people who keep it. if you keep that wiki and want something here changed or credited another way, write to the address at the bottom.
 

@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>if (/iPhone|iPod/.test(navigator.platform || '')) document.documentElement.classList.add('ios'); if (/iPhone|iPod/.test(navigator.platform || '') && !navigator.standalone) document.documentElement.classList.add('iosweb'); if (navigator.userAgentData) document.documentElement.classList.add('crm'); if (/\bTwitter for (iPhone|iPad)\b/.test(navigator.userAgent)) document.documentElement.classList.add('xapp');   /* (x's in-app browser: a short window that changes size without telling the page) */   /* (a chromium browser: chrome, edge) */   /* (an iphone's safari, not the home screen app: its own floating bar is under the page) */
-if (!/Mac|iPhone|iPad|iPod/.test(navigator.platform || '')) document.documentElement.classList.add('ni');   // not an apple device: inter, so its own tracking (below)</script>
+<script>if (/iPhone|iPod/.test(navigator.platform || '')) document.documentElement.classList.add('ios'); if (/iPhone|iPod/.test(navigator.platform || '') && !navigator.standalone) document.documentElement.classList.add('iosweb'); if (navigator.userAgentData) document.documentElement.classList.add('crm'); if (/\bTwitter for (iPhone|iPad)\b/.test(navigator.userAgent)) document.documentElement.classList.add('xapp');
+if (!/Mac|iPhone|iPad|iPod/.test(navigator.platform || '')) document.documentElement.classList.add('ni');</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -18,29 +18,22 @@ if (!/Mac|iPhone|iPad|iPod/.test(navigator.platform || '')) document.documentEle
 <title>life.sand</title>
 <meta property="og:title" content="life.sand">
 <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<style>:root{--case:lowercase}   /* (site.json's "lowercase": lowercase, or none for capitals as typed) */</style>
-<link rel="stylesheet" href="/built/app-54b6686fc3b3.css">
+<style>:root{--case:lowercase}</style>
+<link rel="stylesheet" href="/built/app-bc40b8f9e006.css">
 <script>(function(){
   var q = new URLSearchParams(location.search), f = null;
-  // ?light / ?dark / ?fit are only for a link preview's picture of the page (taken by an automated browser or a linux server).
-  // a real person following the same link just gets the normal page in their own device's look, never the fitted view
   var ua = navigator.userAgent || '', bot = navigator.webdriver || /HeadlessChrome|bot|crawl|spider|preview|screenshot|render/i.test(ua) || (/Linux/.test(navigator.platform || '') && !/Android/i.test(ua));
   f = !bot ? null : q.has('light') ? 'light' : q.has('dark') ? 'dark' : null;
-  // ?fit: shrink the whole page so the first screen fits the window with no scrolling (for showing the site inside another site's preview box)
-  // only for the screenshot: the moment a real person scrolls, taps, clicks or types, it lets go and the page is the normal app
   var fit = bot && q.has('fit');
   if (['light', 'dark', 'auto', 'fit'].some(function(k){ return q.has(k); })) { q.delete('light'); q.delete('dark'); q.delete('auto'); q.delete('fit'); var r = q.toString(); history.replaceState(null, '', location.pathname + (r ? '?' + r : '') + location.hash); }
   if (fit) {
     var de = document.documentElement, t0 = Date.now(), pend = 0;
-    // like an old square instagram post: the garage alone, scaled to sit in a centered square (the shorter side of the window), no tabs or back link
     var doFit = function(){ var b = document.body, m = document.querySelector('main'); if (!b || !m) return;
-      m.style.zoom = 1; m.style.marginTop = '';   // (zoom on main, not body, so the page's overall size stays exactly the window for full-page screenshots)
+      m.style.zoom = 1; m.style.marginTop = '';
       var w = m.getBoundingClientRect().width, h = m.scrollHeight, S = Math.min(innerWidth, innerHeight) * 0.94;
       var z = Math.min(1.6, S / w, S / h); m.style.zoom = z;
       m.style.marginTop = Math.max(0, (innerHeight / z - h) / 2) + 'px'; };
     var soon = function(){ if (!fit) return; cancelAnimationFrame(pend); pend = requestAnimationFrame(doFit); };
-    // a real person showed up (moved the mouse, scrolled, tapped, clicked or typed): the fitted view fades out, then the
-    // normal page fades in. screenshot tools never move a real mouse, so the preview they take stays the fitted view
     var mo = null, gone = false, swap = function(){
       fit = false; removeEventListener('resize', soon); cancelAnimationFrame(pend); if (mo) mo.disconnect(); st.remove();
       var m = document.querySelector('main'); if (m) { m.style.zoom = ''; m.style.marginTop = ''; }
@@ -51,30 +44,24 @@ if (!/Mac|iPhone|iPad|iPod/.test(navigator.platform || '')) document.documentEle
       if (gone) return; gone = true;
       ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function(t){ removeEventListener(t, unfit, true); }); removeEventListener('mousemove', moved, true);
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) { fit = false; removeEventListener('resize', soon); if (mo) mo.disconnect(); st.remove(); var m = document.querySelector('main'); if (m) { m.style.zoom = ''; m.style.marginTop = ''; } return; }
-      fo.textContent = 'main{transition:opacity .25s ease;opacity:0}'; document.head.appendChild(fo);   // (.25s: the site's own short fade)
+      fo.textContent = 'main{transition:opacity .25s ease;opacity:0}'; document.head.appendChild(fo);
       setTimeout(swap, 250);
     }, mx = null, moved = function(e){
       if (!e.isTrusted) return;
       if (!mx) { mx = [e.clientX, e.clientY]; return; }
-      if (Math.abs(e.clientX - mx[0]) + Math.abs(e.clientY - mx[1]) > 8) unfit();   // a real nudge, not a single stray event
+      if (Math.abs(e.clientX - mx[0]) + Math.abs(e.clientY - mx[1]) > 8) unfit();
     };
     ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function(t){ addEventListener(t, unfit, {capture: true, passive: true}); });
     addEventListener('mousemove', moved, {capture: true, passive: true});
     addEventListener('resize', soon);
-    // the scrollbar-gap shift (100vw - 100%) misfires once zoomed, and a fitted page has no scrollbar anyway
     var st = document.createElement('style'); st.textContent = 'body{margin-left:0!important}nav,.backrow{display:none!important}main{padding-bottom:0!important}body{padding-bottom:0!important}html,body{overflow:hidden}html{scrollbar-width:none}#sheet:not(.open){display:none}body{min-height:0!important}'
-      // linux screenshot servers can quietly swap some other font in for apple's names, so only a real apple device keeps its own
       + (/Mac|iPhone|iPad|iPod/.test(navigator.platform || '') && !/Headless/.test(navigator.userAgent) && !navigator.webdriver ? '' : 'body{font-family:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}');
     document.head.appendChild(st);
     if (document.fonts) document.fonts.ready.then(soon);
-    // keep refitting while the page first fills in (garage data arriving); after that, opening a card scrolls like normal
     mo = new MutationObserver(function(m, o){ if (Date.now() - t0 > 3000) return o.disconnect(); soon(); }); mo.observe(de, {childList: true, subtree: true});
     addEventListener('load', soon);
   }
-  // a look picked on this device (the profile's three-way switch: the device's own, light, dark) is kept under lebs.v2.theme and put on before the page draws
   if (!f) { try { var kept = localStorage.getItem('lebs.v2.theme'); if (kept === 'light' || kept === 'dark') f = kept; } catch (e) {} }
-  // themeSet('light' | 'dark' | null): every rule written for the device's dark or light setting is made to follow the pick, or handed back to the device (null).
-  // each rule's own words are kept the first time, so a pick can be changed or undone without loading the page again
   var on = '(min-width: 0px)', off = '(min-width: 99999px)', rules = null, metas = null;
   var fix = function(t, k0){ return t.replace(/\(prefers-color-scheme:\s*(dark|light)\)/g, function(m, k){ return k === k0 ? on : off; }); };
   var walk = function(l){ for (var i = 0; i < l.length; i++) { var r = l[i]; if (r.media && /prefers-color-scheme/.test(r.media.mediaText)) rules.push([r, r.media.mediaText]); if (r.cssRules) walk(r.cssRules); } };
@@ -101,10 +88,8 @@ if (!/Mac|iPhone|iPad|iPod/.test(navigator.platform || '')) document.documentEle
 <div id="gripHelp" hidden>press space or return to lift this car, the up and down arrows to move it, space or return to drop it, escape to cancel</div>
 <div id="gripLive" class="sronly" aria-live="assertive" aria-atomic="true"></div>
 
-<script src="/built/app-c8e5dafad4a3.js"></script>
+<script src="/built/app-c77cd5de6c03.js"></script>
 <script>
-// a browser too old for the app (ios 12 and earlier safari: the app's code is newer than it can read, so nothing ran): say so, instead of an empty page
-// written the old way on purpose, so even those browsers can run it
 if (!window.__appOK) {
   var m = document.getElementById('main');
   if (m) m.innerHTML = '<header class="top"><h1 class="ttl">life.sand</h1></header><div class="card" style="padding:16px"><p style="margin:0">this browser is too old to open life.sand. update your phone’s software or open it in a newer browser.</p></div>';

@@ -1,6 +1,6 @@
 /* ---------- garage ---------- */
 async function garageOf(db, userId, opts) {
-  const vs = (await db.prepare('SELECT * FROM vehicles WHERE user_id = ? ORDER BY COALESCE(ord, 1e9), name').bind(userId).all()).results;
+  const vs = (await db.prepare('SELECT * FROM vehicles WHERE user_id = ? ORDER BY COALESCE(ord, 1e9), name, id').bind(userId).all()).results;   // (id: the last word between two alike in place and name, which sql otherwise leaves open)
   // the items are read only when they'll be shown, and sorted into one list per vehicle in a single pass (they were filtered out of the whole list once per vehicle: vehicles x items steps)
   const its = opts.hideItems ? [] : (await db.prepare('SELECT * FROM items WHERE user_id = ? ORDER BY date, COALESCE(ord, 1000000000), id').bind(userId).all()).results;
   const byVeh = new Map();
@@ -9,16 +9,23 @@ async function garageOf(db, userId, opts) {
   // carries the moment it was made (the page's newId), so it told every visitor when a car or an item was added, whatever "hide time owned" said. the stand-ins stay the
   // same while the garage does (a page showing a saved copy compares it with a new one), and differ from garage to garage (a page keeps its open cards by id)
   const n4 = n => String(n + 1).padStart(4, '0'), alias = n => (opts.tag || 'x') + '-' + n4(n);
-  return vs.filter(v => opts.owner || (!opts.hideSold && !opts.noSold) || v.status !== 'sold').filter(v => opts.owner || !opts.dealer || v.status === 'sold' || !dealerNeeds(v).length).map((v, n) => {   // sold vehicles: the owner, or others when 'hide sold vehicles' is off
-    const o = { id: v.id, order: v.ord, name: v.name, plate: v.plate, state: v.state, paint: v.paint, paint_name: v.paint_name, accent: v.accent, accent_name: v.accent_name, accent_kind: v.accent_kind || null, trim: v.trim || null, trim_name: v.trim_name || null, wrap: v.wrap || null, wrap_name: v.wrap_name || null, interior: v.interior, interior_name: v.interior_name, plate_style: v.plate_style, reg_tag: v.reg_tag || null,
+  const shown = vs.filter(v => opts.owner || (!opts.hideSold && !opts.noSold) || v.status !== 'sold').filter(v => opts.owner || !opts.dealer || v.status === 'sold' || !dealerNeeds(v).length);   // sold vehicles: the owner, or others when 'hide sold vehicles' is off
+  const at = new Map(shown.map((v, n) => [v.id, n]));   // (each shown vehicle's place: a link to an earlier entry is given only where that entry is shown too)
+  return shown.map((v, n) => {
+    const o = { id: v.id, order: v.ord, name: v.name, plate: v.plate, state: v.state, paint: v.paint, paint2: v.paint && v.paint2 ? v.paint2 : null, paint_name: v.paint_name, accent: v.accent, accent_name: v.accent_name, accent_kind: v.accent_kind || null, trim: v.trim || null, trim_name: v.trim_name || null, wrap: v.wrap || null, wrap_name: v.wrap_name || null, interior: v.interior, interior2: v.interior && v.interior2 ? v.interior2 : null, interior_name: v.interior_name, plate_style: v.plate_style, reg_tag: v.reg_tag || null,
       bought: v.bought, status: v.status, price: v.price };
     if (v.specs && jsonOf(v.specs)) { o.specs = jsonOf(v.specs); o.specs.miles = null; }   // (wheels, brakes and transmission, where the owner has filled any in: shown to anyone who can see the car. never miles: a dealer's alone)
     if (opts.dealer && !opts.owner && v.status === 'pending') o.price = null;   // (a dealer's pending sale: its card says "pending" where the price was)
-    if (opts.dealer) { o.dealer = vdealerOut(v); if (opts.phone) o.dealer.phone = opts.phone; if (opts.owner) o.dealer.needs = v.status === 'sold' ? [] : dealerNeeds(v); }   // (a dealer's car: its listing details, drawn as a listing card)
-    if (opts.owner) Object.assign(o, { vin: v.vin, title: v.title, reg_expires: v.reg_expires, sold_on: v.sold_on, sold_for: v.sold_for, sec: v.sec });   // (vin, title, reg_expires and sold_for are null once locked into sec; they only still hold a value for an account that hasn't locked them yet)
-    else if (v.status === 'sold') o.sold_on = v.sold_on;   // others see when it sold (never the sold price)
+    if (opts.dealer) { o.dealer = vdealerOut(v); if (!opts.owner) delete o.dealer.stock;   /* (the dealer's own reference: no card shows it) */ if (opts.phone) o.dealer.phone = opts.phone; if (opts.owner) o.dealer.needs = v.status === 'sold' ? [] : dealerNeeds(v); }   // (a dealer's car: its listing details, drawn as a listing card)
+    if (opts.owner) Object.assign(o, { vin: v.vin, title: v.title, reg_expires: v.reg_expires, sold_on: v.sold_on, sold_for: v.sold_for, sold_pub: v.sold_pub == null ? null : v.sold_pub, sold_tag: v.sold_tag || '', sec: v.sec });   // (vin, title, reg_expires and sold_for are null once locked into sec; they only still hold a value for an account that hasn't locked them yet)
+    // others see when it sold, and its sold price only where its owner made it public (sold_pub): never a private one (sold_for, or inside sec). a garage's "hide
+    // prices" hides purchase and item prices, not a price made public car by car; "hide time owned" takes the date, not the price (below)
+    else if (v.status === 'sold') { o.sold_on = v.sold_on; if (v.sold_pub != null) o.sold_pub = v.sold_pub; }
     o.items = opts.hideItems ? [] : (byVeh.get(v.id) || []).map((i, k) => ({ id: opts.owner ? i.id : alias(n) + '-' + n4(k), name: i.name, date: i.date, price: i.price, ord: i.ord }));
     if (!opts.owner) o.id = alias(n);
+    // again: the earlier entry of the same vehicle, by its id (a visitor's stand-in for it), only when that entry is shown in this same answer. one that isn't
+    // (a sold car where sold cars are hidden, a dealer's listing not yet shown) isn't named, so a link never tells anyone it is there
+    o.again = v.again && at.has(v.again) ? (opts.owner ? v.again : alias(at.get(v.again))) : null;
     if (opts.hidePrices) { delete o.price; o.items.forEach(i => delete i.price); }
     if (opts.hidePlates) { delete o.plate; delete o.state; delete o.plate_style; delete o.reg_tag; }
     if (opts.hideOwned) { delete o.bought; delete o.sold_on; if (!opts.dealer) o.items.forEach(i => delete i.date); }   // (a dealer's items keep their dates: a listing's service history is part of the sale, and its purchase date stays hidden)   // time owned hidden: no purchase or item dates either (they'd give it away); items keep their order
