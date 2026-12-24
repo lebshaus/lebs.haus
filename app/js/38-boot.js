@@ -1,5 +1,7 @@
 async function boot(){
   if (SHOWCASE) { view = 'garage'; render(); const j = await api('me').catch(() => null); if (j && j.site) setSite(j.site); gateFresh(); return; }   // (signed out, whoever is signed in: only the site's settings are taken)
+  // a sign-in link or an invite opened on a username subdomain: they're the site's own, opened there
+  if (HOST_USER && /[?&](login|invite)=/.test(location.search)) { location.replace(SUB_HOME + '/' + location.search); return; }
   if (curPath() === '/plates') { platesPage(); return; }
   if (curPath() === '/style') { stylePage(); return; }
   // a one-time sign-in link (lebs.haus/?login=...): sign in as that account and land in its garage; for a short time "change password" then asks for only the new one.
@@ -18,9 +20,12 @@ async function boot(){
     }
     toast((j && j.error) || 'that link didn’t work');
   }
+  // lebs.haus/?search opens on search (a username subdomain's search tab and "search" row come here)
+  const toSearch = !UROUTE && new URLSearchParams(location.search).has('search');
+  if (toSearch) history.replaceState(null, '', location.pathname);
   // opened at lebs.haus/@name: a blank page (never the landing page) until their garage arrives
   if (UROUTE) { uView = {name: UROUTE.toLowerCase(), pending: UROUTE.toLowerCase()}; view = 'user'; }
-  else view = curPath() === '/admin' && isAdmin() ? 'admin' : homeView();   // (lebs.haus/admin: admin, for the admin)
+  else view = toSearch ? 'search' : curPath() === '/admin' && isAdmin() ? 'admin' : homeView();   // (lebs.haus/admin: admin, for the admin)
   render();
   if (UROUTE) openUser(UROUTE.toLowerCase());
   if (ME) cryBoot();   // (this device's copy of the key, for who was signed in)
@@ -33,7 +38,7 @@ async function boot(){
     setMe(j.user); noteLink(j.user);
     if (j.site) setSite(j.site);
     const changed = (ME ? ME.username + ':' + ME.role : '') !== was;
-    if (changed && !(UROUTE && view === 'user')) view = curPath() === '/admin' && isAdmin() ? 'admin' : homeView();
+    if (changed && !(UROUTE && view === 'user') && !(toSearch && view === 'search')) view = curPath() === '/admin' && isAdmin() ? 'admin' : homeView();
     if (changed || (!typingInMain() && !(view === 'garage' && !ME))) render();   // who you are changed: always redraw (even if the search box already has the cursor)
   }
   if (inviteParam && !ME) checkInvite();   // (looked up now, so by the time they tap sign up it is ready to play)
@@ -47,5 +52,6 @@ document.addEventListener('visibilitychange', async () => {
   if (j && j.ok && j.user && (j.user.waitlist_new || 0) !== (ME.waitlist_new || 0)) { setMe(j.user); if (!typingInMain()) render(); }
 });
 // offline: the service worker keeps a copy of the app's files (public/sw.js)
-if (!SHOWCASE && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// (not on a username subdomain: one garage to look at, and nothing to keep for later on a host of its own)
+if (!SHOWCASE && !HOST_USER && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('/sw.js').catch(() => {});
 boot();

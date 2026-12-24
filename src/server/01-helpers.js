@@ -47,6 +47,14 @@ function same(a, b) { if (a.length !== b.length) return false; let d = 0; for (l
 const USERNAME_RE = /^[a-z0-9]{3,20}$/;
 // the one way past the 3-letter minimum: the admin holds a shorter name (1 or 2 letters or numbers) on an invite, and only that invite's person can sign up with it
 const SHORT_RE = /^[a-z0-9]{1,20}$/;
+// username subdomains (site.json's "subdomains"; SUB null: off). SUB_SKIP: the subdomains that are never a garage, the site's own "skip" and the ones every site
+// keeps. while they're on, none of these can become a username, however an account is made (sign up, the admin's own, a name an invite holds, a short one)
+const SUB = SITE_ID.subdomains || null;
+const SUB_SKIP = new Set(['www', 'api', 'admin', 'mail', 'dev', 'staging', 'status', 'cdn', 'assets', ...((SUB && SUB.skip) || [])]);
+const subTaken = name => !!SUB && SUB_SKIP.has(name);
+// the garage a request's host is: null on any host that isn't one of the base's subdomains (the site itself, beta, local work, a copy without them), '' on one that is but
+// can't be a garage (more than one level down, anything a username can't be, a kept name), else its username. the base is site.json's, never the request's
+const userHost = h => { if (!SUB) return null; h = String(h || '').toLowerCase(); if (!h.endsWith('.' + SUB.base)) return null; const l = h.slice(0, -SUB.base.length - 1); return SHORT_RE.test(l) && !SUB_SKIP.has(l) ? l : ''; };
 const OFFICIAL = ['#025', '#123', '#abc'];   // lebs.haus's own colors (the wordmark navy, #123 and the verified-badge #abc): nobody but the admin can take them
 // profile colors live on the 4,096-color grid: 3-digit hex like #e52
 function snapColor(c) {

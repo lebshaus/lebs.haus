@@ -46,7 +46,7 @@ function iedPatch(){
 function iedVals(){
   const li = IED.li, name = lc(li.querySelector('.ien').value.trim()), raw = li.querySelector('.iepa').value.replace(/[$,\s]/g, ''), d = li.querySelector('.iepd').value;
   const c = raw === '' || /^0*\.?0*$/.test(raw) ? null : parseAmt(raw);
-  return {name, price: c == null ? null : c / 100, bad: raw !== '' && c == null && !/^0*\.?0*$/.test(raw), date: ISO_RE.test(d) ? d : todayISO()};
+  return {name, price: c == null ? null : c / 100, bad: raw !== '' && c == null && !/^0*\.?0*$/.test(raw), date: ISO_RE.test(d) ? d : IED.undated ? null : todayISO()};   // (undated: an item saved with no date keeps none until one is picked. it was given today's the moment anything in it was saved)
 }
 // saved as it goes: what's in the row, when it isn't what was last saved. no name: nothing (a new item isn't made; one already there keeps its name, its box outlined)
 function iedSave(quiet){
@@ -55,6 +55,7 @@ function iedSave(quiet){
   if (x.bad) { li.querySelector('.iepa').classList.add('bad'); return; }
   const f = {vehicle: IED.car, name: x.name, price: x.price, date: x.date}, sig = JSON.stringify(f); if (sig === IED.sig) return;
   if (!IED.id) IED.id = newId('i');
+  else { const was = JSON.parse(IED.sig); for (const k of ['name', 'price', 'date']) if (f[k] === was[k]) delete f[k]; }   // (only what was changed here, as the vehicle's editor does: vChanged)
   IED.sig = sig; gOp({kind: 'item', id: IED.id, fields: f});
 }
 // the "+" and "sort" over the cards go while an item is open (the stylesheet hides them): they fade out as it opens and back in as it closes, not from one item's row to another's
@@ -65,19 +66,19 @@ function iedOpen(car, pid){
   const swap = !!IED;
   if (IED) { if (IED.car === car && IED.id === pid) return; iedClose(false, true); }
   const v = findVeh(car); if (!v) return; const part = pid ? v.parts.find(p => p.id === pid) : null; if (pid && !part) return;
-  const t = todayISO(), card0 = main.querySelector(`.vlist .card.veh[data-id="${CSS.escape(car)}"]`), row0 = pid && card0 && card0.querySelector(`.ptap[data-p="${CSS.escape(pid)}"]`);
+  const t = todayISO(), undated = !!part && !part.date, card0 = main.querySelector(`.vlist .card.veh[data-id="${CSS.escape(car)}"]`), row0 = pid && card0 && card0.querySelector(`.ptap[data-p="${CSS.escape(pid)}"]`);
   const h0 = row0 ? row0.closest('li').getBoundingClientRect().height : 0;
   const li = document.createElement('li'); li.className = 'iedli';
   li.innerHTML = `<input class="field ien" placeholder="what was it? (tires, oil change, etc)" autocomplete="off" autocapitalize="none" enterkeyhint="next" maxlength="80" value="${part ? esc(part.label || part.name) : ''}" aria-label="what was it">
     <div class="iedrow"><label class="pdate nol"><span>price</span><input class="iepa" inputmode="decimal" placeholder="${matchMedia('(max-width: 600px)').matches ? 'price' : '$0'}" autocomplete="off" enterkeyhint="done" value="${part && part.price != null ? '$' + moneyTxt(part.price / 100) : ''}" aria-label="price"></label>
-      <label class="pdate nol"><span>date</span><input class="iepd" type="date" value="${part && part.date ? esc(part.date) : t}" max="${t}" aria-label="date"></label></div>`;
+      <label class="pdate nol"><span>date</span><input class="iepd" type="date" value="${undated ? '' : part ? esc(part.date) : t}" max="${t}" aria-label="date"></label></div>`;
   // ("edit vehicle" isn't shown while an item is open, and "done" has its place at the right of the card's row, where a car's own "done" is)
   const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'ieddone'; ok.textContent = 'done';
   // (price, date and "done" on one line, "done" no longer a row of its own. "delete item" goes where "+ add item" is, at the left of the card's row
   // under the items, as "delete vehicle" does while a car is edited)
   // ("delete item" is in the item's own row now, under its price and date: on a car with a long list it was a scroll away, at the card's foot)
   let del = null; if (part) { del = document.createElement('button'); del.type = 'button'; del.className = 'dellink iedel'; del.textContent = 'delete item'; const da = document.createElement('div'); da.className = 'iedacts'; da.append(del); li.append(da); }
-  IED = {car, id: pid || null, li, del, ok, sig: part ? JSON.stringify({vehicle: car, name: part.name, price: part.price == null ? null : part.price / 100, date: part.date}) : null};
+  IED = {car, id: pid || null, li, del, ok, undated, sig: part ? JSON.stringify({vehicle: car, name: part.label || part.name, price: part.price == null ? null : part.price / 100, date: part.date}) : null};
   openVeh[car] = true; render();
   const card = iedCard(); if (!card || !li.isConnected) { IED = null; return; }
   if (!swap) iedTools(false);

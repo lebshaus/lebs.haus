@@ -94,6 +94,21 @@ textarea{width:100%;border:0;background:transparent;outline:none;resize:none;pad
 .vs .dpendp{align-self:center;margin:-2.4px 0 0 1px;display:inline-flex;align-items:center;height:16.8px;padding:0 6px;border-radius:999px;background:#ffe072;color:#3d3b37;font-family:Inter,sans-serif;font-size:9px;line-height:1;font-weight:650;letter-spacing:0;white-space:nowrap}   /* a dealer's sale under way, on the closed card too: after the color, as the color line's own pill (the pts / cxx pill: the line's 16.8px tall, .75 of its 12px letters, .6667em each side, inter; 600, lighter than the pts pill's 650, which was cramped in a longer word), 8px from the color (the row's 7 + 1), its middle on the dot's (1.2px up from the line's, measured); #3d3b37 on #ffe072 is 8.6:1 */
 .vs .dpendp b{font:inherit;display:block;transform:translateY(-.0122em)}   /* (the letters without their tails centered: d's top to the baseline halfway down the pill, 5px over and under at 9px, so p's and g's tails hang lower. the whole ink centered, as the pts pill's shift had it (-.1208em), read high: tall letters 4px from the top) */
 .vc{font-size:20px;font-weight:750;letter-spacing:-.02em}
+/* again (a dealer's "alumni"): the vehicle came back to this garage, and this chip, at the end of the line under its name, opens the entry before it. the pending
+   chip's size, letters and place, in the card's neutral fill: #3d3b37 on #edecea is 9.5:1, the muted words on the dark fill 5.1:1 */
+.vs .agp{align-self:center;margin:-2.4px 0 0 1px;display:inline-flex;align-items:center;flex:none;height:16.8px;padding:0 6px;border-radius:999px;--bgt:var(--fill);background-color:var(--bgt);color:#3d3b37;font-family:Inter,sans-serif;font-size:9px;line-height:1;font-weight:650;letter-spacing:0;white-space:nowrap;transition:--bgt .25s var(--ease)}
+.vs .agp b{font:inherit;display:block;transform:translateY(-.0122em)}
+/* (beside a price, its middle on the middle of the small words' capitals, as the pending chip's is on its line: the price's 20px line set it 3.8px too high. on their baseline it
+   is .87px under that middle, measured with inter: half of .727em at 12px, 4.36px, less its own 3.49px from its baseline to its middle) */
+.vs:has(> .vc) > .agp{align-self:baseline;margin-top:0;position:relative;top:-.87px} .vs.noown:has(> .vc) > .agp{align-self:center;margin-top:-2.4px;top:0}   /* (the small words left out: on the line's middle, as elsewhere) */
+.vs .agp[role="button"]{cursor:pointer} .vs .agp[role="button"]:active{--bgt:var(--line)}
+@media (hover: hover){ .vs .agp[role="button"]:hover{--bgt:var(--line)} }
+@media (prefers-color-scheme: dark){ .vs .agp{color:var(--muted)} }
+.vs .agp[role="button"]:focus{outline:none} html.keys .vs .agp[role="button"]:focus{outline:2px solid var(--accent);outline-offset:3px}
+/* (one line: beside the chip, the words under the name give way at their end; the chip never wraps to a line of its own) */
+/* (one line, as fitPaint keeps the line under a name: beside a price, the time owned and items are left out where they and the chip don't fit together (.noown); a dealer's
+   color line is cut at its end. a color line of anyone else's leaves its own parts out first, as without a chip) */
+.vs:has(> .agp){flex-wrap:nowrap;min-width:0} .vs:has(> .agp) > small.vpaint:not(.vone){flex:0 1 auto;min-width:0;overflow:hidden} .vs:has(> .agp) > .dpendp{flex:none}
 .vs small{color:var(--muted);font-size:12px;white-space:nowrap}
 .vbody{border-top:1px solid var(--line);padding:4px 0 8px}
 .vrow{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 0;font-size:14px}
@@ -109,7 +124,14 @@ textarea{width:100%;border:0;background:transparent;outline:none;resize:none;pad
 .vrow .cpd{flex:none;margin-left:-4px;font-size:13px;color:color-mix(in srgb, var(--muted) 70%, transparent);white-space:nowrap;animation:ivin .25s var(--ease) both}   /* ("copied": days left's color, muted at .7, and its weight; 6px from the icon, the row's 10px gap less 4) */
 .vrow .cpd.out{animation:ivout .15s ease-out both}
 .vrow .left.soon{color:var(--danger);opacity:1}
-.vrow.vlock .num{color:var(--muted)} .vrow.vlock .left{margin-left:auto}   /* (a device without the key: one quiet row where the vin and the rest normally sit, so they never look deleted; "unlock" in the days-left look, at the row's end) */
+.vrow.vlock .num{color:var(--muted)} .vrow.vlock .left{margin-left:auto;opacity:1;font-size:inherit}   /* (a device without the key: one quiet row where the vin and the rest normally sit, so they never look deleted; "unlock" at the row's end, in the size and grey of the card's other actions, "edit vehicle") */
+/* "locked" is a chip: the site's own lock and the word, at the size a row gives a pill (done's 26.6px), in the row's own letters, so the word stands on the line of the words
+   beside it. its 7px over the row's line is kept outside it, and the row has the room for it to be 9.5px from the line over it and under it, as the pills in the card's last row are. the lock is as
+   tall as the word's tall letters and drawn with the +'s 1px line (its left end: .plus, further down) */
+.lkp{flex:none;display:inline-flex;align-items:center;gap:5px;margin:-3.5px 0;padding:3.5px 13px;border-radius:999px;background:var(--fill);color:var(--muted)}
+.lkp svg{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.667;stroke-linecap:round;stroke-linejoin:round}
+.vrow.vlock{padding:9px 0 7px} .vlock:has(+ .vacts),.vdet > .vlock:only-child{padding:11px 0}
+.vlock .rs{display:none} @media (max-width: 380px){ .vlock .rl{display:none} .vlock .rs{display:inline} }   /* (a narrow phone: "vin, title, reg", the editor's own short words for the three, so it stays one line) */
 .vrow.note{color:var(--muted);font-size:13px;padding:2px 0 6px 54px}
 .parts{margin-top:6px;border-top:1px solid var(--line)}
 .parts:has(> .ppaint) + .parts{margin-top:0}   /* (the colors' row sits in the middle of its two lines: the list under it kept its own 6px over its line, so the row had 9px over it and 15px under) */
@@ -123,7 +145,7 @@ textarea{width:100%;border:0;background:transparent;outline:none;resize:none;pad
 .prow:has(.ptap){padding:0}
 .ptap{padding:9px 0}
 .addpart{display:flex;align-items:center;gap:6px;width:100%;padding:12px 0 6px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;font-weight:400}
-.addpart svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round}
+.addpart svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}   /* (the + is a 1px line, 1.6 of the drawing's 24 at 15px: whole pixels at 1x, 2x and 3x, so nothing is blurred beside it. it stands alone, so as thick as the words' own stems, 1.3px, it looked heavier than they do) */
 /* edit item, same-date items (a computer only: a phone has no way to reorder them): up and down arrows at the right of the heading's line. the 34px round buttons (the date picker's .dnav) take no more height than the line: (34 - 23.8) / 2 = 5.1px off each side */
 .mvbtns{display:none}
 @media (hover:hover) and (pointer:fine){
@@ -206,6 +228,9 @@ nav .in{display:flex;width:100%;max-width:560px}
   padding:10px 16px;border-radius:12px;font-size:14px;font-weight:650;opacity:0;z-index:60;pointer-events:none;white-space:nowrap}
 html.noshadow .toast{box-shadow:inset 0 0 0 1.5px var(--danger)}
 @media (prefers-color-scheme: dark){ .toast{box-shadow:inset 0 0 0 1.5px var(--danger)} }   /* (dark mode's --shadow is none, which can't sit in a list with the outline) */
+/* a message too long for one line wraps inside the page's 16px edges, its lines centered and even, where it ran off both sides of a phone before; a short one is
+   exactly as it was. */
+.toast:not(.trk){white-space:normal;width:max-content;max-width:calc(100vw - 32px);text-align:center;text-wrap:balance}
 .toast.show{opacity:1;transform:translateX(-50%)}
 
 /* accounts, search, profile, admin */
@@ -340,8 +365,10 @@ html.noshadow .toast{box-shadow:inset 0 0 0 1.5px var(--danger)}
 .vacts :is(.addpart,.editveh:not([data-act="veddone"]),.soldbtn):active{--bgt:var(--fill);background-color:var(--bgt);--pr:1}
 @media (hover: hover){ .vacts :is(.addpart,.editveh:not([data-act="veddone"]),.soldbtn):hover{--bgt:var(--fill);background-color:var(--bgt)} }
 @media (prefers-color-scheme: dark){ .vacts :is(.addpart,.editveh:not([data-act="veddone"]),.soldbtn){--em:.296} }
-/* "+ add item"'s + and words sit as a "+ interior" pill's do (measured on it: the +'s ink 14.25px from the pill's edge, 6px from the + to the words; they were 15.75 and 9.25), so the pill ends 4.75px sooner */
-.vacts .addpart{padding-left:11.5px;gap:2.75px}
+/* .plus: a pill that starts with a + has 10.5px at that end, where a letter has 13. a + is mostly the white around its arms, so as far in as a letter it looks further in: at 10.5 the white
+   beside it, over its own height, is the white beside the last letter at the other end. "+ add item"'s + is drawn, not quite 3px inside its box, and gives that back; 6px from it to the words */
+:is(.pchip,.vacts .addpart).plus,.lkp{padding-left:10.5px}   /* (and the locked chip, whose lock is narrow at its top) */
+.vacts .addpart.plus{gap:2.75px} .addpart.plus svg{margin-left:-2.8px}
 /* marked sold, the pill is done's twin in the site red: "sold" in white at done's 13px / 600, hugging the word. the pill slides from one width to the other (soldSlide, .25s ease, the pills' time),
    its right edge still; the words change at once and the sliding edge covers or uncovers "mark as" (no crossfade: the fading grey words flashed on the red). the 5c press by the dots' rule on
    the red: .28 on #ac1e23, .251 on dark mode's #e25a5f; under the pointer at half strength, as done's is */
@@ -506,6 +533,12 @@ html:not(.crm) .atw input:-webkit-autofill{margin:0 -14px 0 -100vw;padding-right
 .plate:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress,.coregistration) small:has(.crmo){align-self:stretch;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 4px}   /* (colorado's registration plate too: the same line, along the bottom, where its name is) */
 .plate.big:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress,.coregistration) small:has(.crmo){padding:0 9px}
 .plate:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress,.coregistration) .crmo{justify-self:start;font-size:calc(1em - 1px);color:#3d71ba;position:relative;isolation:isolate}   /* (the month 1px under CALIFORNIA's size) */
+/* on the looks whose month stands in a white sticker, the month's box is cut to its capitals where the browser can (text-box), so the box's middle is the letters' middle:
+   the sticker is placed from it, by its top and with no transform, so it is drawn on the same screen pixels as the year's sticker beside it. elsewhere the letters are placed
+   by measure (fitPlates). a white plate's month, with no sticker round it, is placed by measure too */
+@supports (text-box:trim-both cap alphabetic){
+.plate:is(.cablue,.cablack,.cagolden,.cawhale,.caolympic) .crmo[data-m]{line-height:1;text-box:trim-both cap alphabetic}
+}
 .plate:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress,.coregistration) .crtag{justify-self:end;display:flex}
 .plate:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress,.coregistration) .cmyr{display:inline-flex;align-items:center;justify-content:center;width:13px;height:7px;color:#1c1b19}
 .plate.big:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress,.coregistration) .cmyr{width:26px;height:14px;margin:-.5px 0}
@@ -513,8 +546,8 @@ html:not(.crm) .atw input:-webkit-autofill{margin:0 -14px 0 -100vw;padding-right
 .plate.big:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress,.coregistration) .cmyr i{font-size:8.7px}
 /* the month is a sticker too: white behind its blue letters, as tall as the year's sticker, its middle on the letters' middle (--my, from fitPlates). nothing of the month moves for it,
    so on a white plate it can't be seen. [estimate] (its sides: 1px past the letters, 2px on the big plate, about the white the year's digits have in theirs) */
-.plate:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress) .crmo::before{content:'';position:absolute;z-index:-1;background:#fff;left:calc(var(--mp,1px)*-1);right:calc(var(--mp,1px)*-1);top:var(--my,50%);height:7px;transform:translateY(-50%)}
-.plate.big:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress) .crmo::before{left:calc(var(--mp,2px)*-1);right:calc(var(--mp,2px)*-1);height:14px}
+.plate:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress) .crmo::before{content:'';position:absolute;z-index:-1;background:#fff;left:calc(var(--mp,1px)*-1);right:calc(var(--mp,1px)*-1);top:calc(var(--my,50%) - 3.5px);height:7px}
+.plate.big:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress) .crmo::before{left:calc(var(--mp,2px)*-1);right:calc(var(--mp,2px)*-1);top:calc(var(--my,50%) - 7px);height:14px}
 /* a year sticker from before the four-digit ones: a small CA (2.35px, 4.7px on the big plate), then the two digits (4.35px, 8.7px: the four-digit year's size), a space between them (the digits' own, .28em), the CA's middle level with the digits' middle.
    [estimate] (both sizes were picked by eye, not measured) */
 .plate:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress) .cmyr i.cmold{display:inline-flex;align-items:center;font-size:2.35px} .plate:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress) .cmyr i.cmold :is(u,b){all:unset;display:block;line-height:1;text-box:trim-both cap alphabetic} .plate:is(.california,.cablue,.cablack,.cagolden,.cawhale,.caolympic,.capress) .cmyr i.cmold b{font-size:4.35px;margin-left:.28em}
@@ -827,7 +860,7 @@ nav{padding-left:calc(100vw - 100%)} nav[hidden]{display:none}   /* (no tabs: no
 .pdot.ghost{background:transparent}
 /* vehicle card open/close: the items fade in as it grows, out as it shrinks */
 .vbody.vin{animation:gfade .25s var(--ease) both}
-.vbody.vin.slow{animation-duration:var(--vin, 1.5s);animation-timing-function:cubic-bezier(.45,0,.25,1)}   /* (the third card opening by itself on the home page: 1.5s) */
+.vbody.vin.slow{animation-duration:var(--vin, 1.5s);animation-timing-function:cubic-bezier(.45,0,.25,1)}   /* (the home page's third card: 1.5s when it opens by itself, and its own time, --vin, when it's pressed) */
 .vbody.vout{animation:vbout var(--vout, 250ms) linear both}   /* (closing: only the grey line across the top of the open card fades, evenly over the whole collapse so it's gone exactly as the card is shut; 240ms is VEH_MS, the collapse, and a longer collapse sets --vout to its own length. the items are simply covered by the shrinking card. animation:vbout also replaces the open animation, which would hold its last frame) */
 @keyframes vbout{from{border-top-color:var(--line)}to{border-top-color:transparent}}
 .vbody.vin.slow.vout{animation-duration:var(--vout, 250ms);animation-timing-function:linear}   /* (a card that opened slowly closes by the same rule) */   /* (animation:none: the open fade (.vin, which holds its last frame) would otherwise keep the items and the grey line above them showing until the card had shrunk away) */
@@ -842,6 +875,12 @@ nav{padding-left:calc(100vw - 100%)} nav[hidden]{display:none}   /* (no tabs: no
 .pdate{font-size:16px}
 /* sort row: grows to exactly its own height; the desktop plate slide runs on the same clock */
 .gsortrow.open{max-height:var(--sorth,40px)}
+/* the row moves what is under it by whole screen pixels at every step and at rest: its height and gaps run on one number, and the gap under it takes up the difference to the nearest screen pixel (--dp, one screen pixel, set from the page). moved by a part of a pixel, each card rounds to the screen on its own, so cards changed height and their words shifted */
+@property --so{syntax:'<number>';inherits:false;initial-value:0}
+@supports (margin-bottom: round(1px, 1px)) {
+  .gsortrow{--so:0;max-height:calc(var(--so) * var(--sorth,40px));margin:calc(var(--so) * -6px) 4px calc(round(var(--so) * (var(--sorth,40px) + 6px), var(--dp,1px)) - var(--so) * (var(--sorth,40px) - 6px));transition:opacity .25s var(--ease),--so .25s var(--ease)}
+  .gsortrow.open{--so:1;max-height:calc(var(--so) * var(--sorth,40px));margin:calc(var(--so) * -6px) 4px calc(round(var(--so) * (var(--sorth,40px) + 6px), var(--dp,1px)) - var(--so) * (var(--sorth,40px) - 6px))}
+}
 .veh.gripped{transition:padding .25s var(--ease)}
 /* search: the wordmark folds away from its real height (44px x 1.1 line, plus room around it) */
 .brand{max-height:calc(44px * 1.1)}
@@ -980,13 +1019,20 @@ html.keys .dbtn:focus{outline:2px solid var(--accent);outline-offset:3px}
 .soldtap[aria-expanded="true"] .schv{transform:rotate(90deg)}
 @media (hover: hover){ .soldtap:hover .schv{opacity:1} }
 .dplrow{max-height:0;opacity:0;overflow:hidden;pointer-events:none;transition:opacity .25s var(--ease),max-height .25s var(--ease)}   /* (a dealer's places under the plate, the admin only: opens to its real height, set by the tap) */
-.dplrow.open{opacity:1;pointer-events:auto;max-height:120px}   /* (120px only when the page is drawn again with it open; a tap sets the real height) */
-.dplrow{display:flex;justify-content:flex-end;align-items:flex-start}
+.dplrow.open{opacity:1;pointer-events:auto;max-height:760px}   /* (760px, room for a dealer's twelve places, only when the page is drawn again with it open; a tap sets the real height) */
+.dplrow{display:flex;flex-direction:column;align-items:flex-end;position:relative}
+.dplrow > *{flex:none}
 .dlrc .vhead{position:relative}
 .dplcur{position:absolute;right:calc(82px + 4px + 12px);top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;white-space:nowrap;opacity:0;transition:opacity .25s var(--ease);pointer-events:none}   /* (the car's own place, left of its plate while the places are open: 82px is the plate, 4px what the plate keeps from the head's right end, 12px the head's gap, as the other place's name has) */
 .dplcur.on{opacity:1}
 .dplalt{display:flex;align-items:center;gap:12px;padding:0 0 16px;color:var(--muted);font-size:13px}   /* (the other place's plate, right under the car's own, its place's name to its left, 12px between as the head's own gap; the head's 16px under it) */
-.plate[data-act="dplate"]{cursor:pointer}
+.plate[data-act="dplate"],.dplat{cursor:pointer}
+.dplat{flex:none;display:inline-flex;align-items:center;gap:6px;margin:-8px 0;padding:8px 4px 8px 0;color:var(--muted);font-size:13px;white-space:nowrap}   /* (a dealer's own car with no plate: its place's name where the plate would be, 4px from the head's end as a plate, with the dropdown arrow) */
+@media (max-width: 350px){ .dplat{max-width:82px;white-space:normal;text-align:right;line-height:1.2} }   /* (on the smallest screen it takes a plate's room, on two lines, and stays off a long color name) */
+.dplat::after{content:"";flex:none;width:11px;height:7px;background:currentColor;-webkit-mask:var(--darr) center/100% 100% no-repeat;mask:var(--darr) center/100% 100% no-repeat}
+.dplrow.np .dplalt{padding-right:21px}   /* (the other places' names end where the car's own does: 4px, the arrow's 11 and its 6) */
+.dplrow:not(.np) .dplalt[data-act="plate"]{padding-right:4px}   /* ("edit plate": its words end where the plates over it do) */
+.dplrow .dellink{margin:-7px -9px 9px 0;font-size:13px} .dplrow .dellink.armed{margin-right:0}   /* ("remove plate": its words 16px under the plate over it and 16px over the card's end, ending where the plates do; armed, its red bubble is all inside the card) */
 .dlrc .vacts :is(.addpart,.dneed,.editveh:not([data-act="veddone"])){--bgt:var(--fill);background-color:var(--bgt)}   /* (on a dealer's card "view listing" is always the pill, the light grey that was its hover, so its words aren't set in from the card's edge for no reason; under the pointer it takes the 5c at half, pressed the whole of it, as "done" does) */
 @media (hover: hover){ .dlrc .vacts :is(.addpart,.dneed,.editveh:not([data-act="veddone"])):hover{--pr:.5} .dlrc .vacts :is(.addpart,.dneed,.editveh:not([data-act="veddone"])):active{--pr:1} }
 .wh2{margin-top:12px}.wh2 .wh2chips{margin:0}.wh2 .wh2chips[hidden],.wh2 .wh2row[hidden],.wh2 .pchip[hidden]{display:none}.wh2h .accx{margin:0}.whin{display:flex;align-items:center;gap:12px}.whin .field{margin:0;flex:1;min-width:0}.whin .whsw{flex:none;width:34px;height:34px;max-width:none}.wh2 .wh2row .pchips.whm{margin:8px 0 0}.wh2 .whm[hidden]{display:none}.wh2 .whm .pchip{display:inline-flex;align-items:center;gap:7px}.wh2 .whm .pchip i{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}   /* (the second color's and the outline's box: its color's dot (a basic dot's size), 12px, the box; the paints that match under it as the pills already there, 8px apart, a small dot before each name) */.wh2 .wh2row + .wh2row:not([hidden]),.wh2 .wh2row:not([hidden]) ~ .wh2chips{margin-top:12px}.wh2h{display:flex;align-items:baseline;gap:12px;margin:0 0 8px;font-size:13px;color:var(--muted)}   /* (a dealer's wheels: "+ second color" 12px under the first color's dots; opened, a small heading with its "remove" 12px after it, then the same dots) */
@@ -1111,6 +1157,8 @@ html.keys .dbtn:focus{outline:2px solid var(--accent);outline-offset:3px}
 .sbox > span.lk svg{width:17.5px;height:17.5px;flex:none;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linejoin:round;stroke-linecap:round;display:block}
 .sbox input.pw{-webkit-text-security:disc}
 .sbox input.pw.shown{-webkit-text-security:none}
+/* a sheet's secret box: a text box with its letters drawn as dots (not the placeholder's), so no browser fills a saved password into it */
+.field.asec:not(:placeholder-shown){-webkit-text-security:disc}
 /* a good invite code: a green check on the right; a wrong one: a little shake */
 .sbox .sok{font-style:normal;font-weight:800;font-size:18.5px;color:#3ec27a;margin-left:6px;animation:mzin .45s ease both}
 @keyframes nope{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
@@ -1229,6 +1277,14 @@ html.keys .dbtn:focus{outline:2px solid var(--accent);outline-offset:3px}
 /* the flag pills (pts, cxx) at the right of a name box: the card's own pill (.ptsp), switched on or off. off: the box's own color with a muted outline and the muted words; on: the color being named, set in the pill's style, with the card's words. 12px from the box's edge, as it is over and under it; its hit area reaches the box's top and bottom */
 .ptsbox .ptsflag{--off:color-mix(in srgb, var(--muted) 50%, transparent);flex:none;align-self:center;position:relative;border:0;margin-right:6px;--bgt:transparent;background:var(--bgt);color:var(--off);box-shadow:inset 0 0 0 1px var(--off);cursor:pointer}   /* (off: the box's own color showing through, a 1px outline (the dots' ring's width) and words in the search bar's placeholder grey, the muted color at half strength: an offer, not something already chosen; on: the color, its ring gone) */
 .ptsbox .ptsflag.on{box-shadow:inset 0 0 0 1px transparent}
+/* the sold price's "public" pill: the pts pill's own size and words, in the price's box, 8px after its words, as any two pills. off, a 1px outline and the words in the
+   muted grey at half strength; on, the "others see it" green, .vis.g, as "done" is, whatever the person's color, with its words. the words' label reaches over the whole box,
+   under the pill and the price, so a press anywhere but on the pill is a press on the price, and one on the words never turns the pill */
+.spbox label{white-space:nowrap} .spbox label::after{content:'';position:absolute;inset:0} .spbox .pin{position:relative;padding:2px 0}   /* (the date button's own 2px over and under: the price's box is as tall as the sold date's and the name's) */
+.spflag{--off:color-mix(in srgb, var(--muted) 50%, transparent);flex:none;align-self:center;position:relative;border:0;margin:0;--bgt:transparent;background:var(--bgt);color:var(--off);box-shadow:inset 0 0 0 1px var(--off);cursor:pointer}
+.spflag.on{--bgt:#2e9b5f;color:#fff;box-shadow:inset 0 0 0 1px transparent}
+@media (prefers-color-scheme: dark){ .spflag.on{--bgt:#4cc293;color:#1c1b19} }
+@media (max-width: 350px){ .spw{display:none} }   /* (the smallest screen: "price", under "sold date", so a price in the millions fits beside the pill) */
 .ptsflag[hidden]{display:none}
 .ptsflag::after{content:'';position:absolute;inset:-12px -12px -12px -8px}
 .ptsflag.tg{transition:--bgt .25s var(--ease),color .25s var(--ease),box-shadow .25s var(--ease)}
@@ -1306,6 +1362,7 @@ html.keys .dbtn:focus{outline:2px solid var(--accent);outline-offset:3px}
    every other plate's, just split in two with a gap over the oranges */
 .plate.florida{background:#fff url(/plates/florida.svg?v=6) 0 0/calc(100% + 1px) 100% no-repeat}   /* (the drawing of florida with its oranges and orange blossom, its colors 20% toward white so the number reads on it) */
 .plate.florida small{color:#033f24}   /* (state and number: #056338's own hue and saturation at 13% lightness, was 20%) */
+.plate.florida{--side:4px} .plate.big.florida{--side:9px}   /* (its number's room at the sides is every plate's, the top line's inset: fitPlates took it from the padding under, which here holds the name's line too) */
 .plate.florida{padding-top:11px}   /* (FLORIDA is pinned out of the flow, so the number's room starts where the other plates' does: their 4px, plus the name's own 7px line (22px on the big plate: 9 + 13)) */
 .plate.big.florida{padding-top:22px}
 .plate.florida small{position:absolute;top:4px;left:0;right:0;text-align:center}   /* FLORIDA pinned where every state name sits... */
@@ -1497,6 +1554,13 @@ html.noshadow .svdot,html.noshadow .huebar{box-shadow:0 0 0 2.5px #fff,0 0 0 3.5
 /* verified badge: #abc circle, white check, no outline, sized to the name it follows */
 .vbadge{overflow:visible;display:inline-block;width:.62em;height:.62em;margin-left:.22em;vertical-align:.02em;flex:none}
 .ut .vbadge,.alist .vbadge{width:14px;height:14px;margin-left:5px;vertical-align:-1px}
+/* sample badge: the card's own pill (.ptsp) in the verified badge's #abc with the logo's #123 words, no ring, 8px after the name as any two pills, its middle on the
+   middle of the name's small letters. it takes none of the line's height (half its own off over and under), so a row is as tall with it as without */
+.ptsp.sbadge{background:#abc;color:#123;box-shadow:none;margin:-11.2px 0 -11.2px 8px;vertical-align:middle;align-self:center}
+.ptsp.sbadge b{font:inherit}
+/* in admin's list it is as tall as the check, as far from the name, and on the check's middle (1.6px over the small letters' own) */
+.alist .ptsp.sbadge{height:14px;padding:0 5px;margin:-8.6px 0 -5.4px 5px;font-size:9px;font-weight:550}
+.alist .ptsp.sbadge b{transform:none;text-box:trim-both ex alphabetic}   /* (its small letters are what is centered) */
 /* oklahoma plate: evenly spaced characters, wide ones narrowed into their slot */
 /* roof and wall stand exactly on the block's top edge, placed on whole screen pixels by placeHouse (so no seam, no overhang) */
 .brand .bmark{z-index:2}
@@ -1691,10 +1755,14 @@ main.pfin .vlist .plate{transition:opacity .45s ease}
 .dspecs .dcell{display:flex;flex-direction:column;gap:2px;padding:6px 0;min-width:0}   /* (a phone: two columns, each label over its value: label and value side by side don't fit in half a phone's card) */
 .dspecs .k{color:var(--muted);font-size:12px;font-weight:650}
 .dspecs .num{font-size:14px}
+/* (a build number's pill in the specs' last row: a pill fills its line, where words stop at their baseline, so its foot stood nearer the line under the specs than a row of words does: 11.41px over it where words' feet are 15.59px, measured. the row gets the 4.18px between) */
+.dspecs > .dcell:nth-last-child(-n+2):is(:has(.unit), :has(+ .dcell .unit), :has(.unit) + .dcell){padding-bottom:calc(6px + 4.18px)}
 @media (min-width:560px){   /* (wide enough: four columns, label then value, the values lined up after each column's longest label) */
   .dspecs{grid-template-columns:max-content 1fr max-content 1fr;column-gap:10px;padding:0}
   .dspecs .dcell{display:contents}
   .dspecs .dcell > *{padding:8px 0;align-self:center}
+  .dspecs > .dcell:nth-last-child(-n+2):is(:has(.unit), :has(+ .dcell .unit), :has(.unit) + .dcell){padding-bottom:0}
+  .dspecs > .dcell:nth-last-child(-n+2):is(:has(.unit), :has(+ .dcell .unit), :has(.unit) + .dcell) > *{padding-bottom:calc(8px + 4.88px)}   /* (side by side the pill's foot was 8.71px over the line and words' feet are 13.59px, measured: every part of that row gets the 4.88px between, so its words stay on the pill's middle) */
 }
 .dspecs .vpaint{font-size:14px}
 .odo{display:inline-flex;align-items:center;gap:3.7px;padding:0 .7em;height:1.4em;border-radius:999px;background:var(--fill);color:var(--ink);font-variant-numeric:tabular-nums;font-weight:400;vertical-align:middle}   /* (six boxes; the ends' padding is the pill's own round end, half its 1.4em height, so the first and last box start where the curve ends. the gap between boxes is the measured spacing: (105.38 - 7 x 10.83) / 8 = 3.7px. light: the fill grey pill, white boxes, ink digits; dark: #262522 pill, #1c1b19 boxes, white digits) */
@@ -1734,7 +1802,8 @@ main.pfin .vlist .plate{transition:opacity .45s ease}
 /* sold date + sold price fold under the purchase rows (slides and fades with mark as sold) */
 .soldfold{overflow:hidden}
 .soldfold[hidden]{display:none}
-.soldfold > .pgrid{margin:0;padding-bottom:14px}   /* its own gap rides inside, so nothing below jumps as it slides */
+.soldfold > .pgrid{margin:0;padding-bottom:14px;grid-template-columns:minmax(0,1fr)}   /* its own gap rides inside, so nothing below jumps as it slides. (one over the other on every screen, as the rows under "details" are: side by side on a computer, half the card had no room for a price beside its "public" pill) */
+.soldfold > .pgrid > .pdate{gap:12px;padding-left:14px;padding-right:14px} .soldfold > .pgrid > .pdate.spbox{gap:8px}
 
 /* the card scrolls when it's taller than the screen, but without a scroll bar that would squeeze everything to the left */
 .sheet{scrollbar-width:none}
@@ -2030,7 +2099,6 @@ main.pfin .vlist .plate{transition:opacity .45s ease}
 /* basic: plain white, black lettering (the plate's own base look, nothing added) */
 .plate.basic{background:#fff}
 .plate.basic small,.plate.basic b{color:#000}
-.plate small.nost{text-transform:none}   /* a plate with no state: lebs.haus, lowercase */
 /* the page is at least the screen's height, measured as the screen actually shows it: on an iphone, 100vh is the height with
    safari's bars tucked away, so with them showing a page that fits (the search page) could still scroll by the bars' height */
 @supports (height: 100dvh){ body{min-height:var(--vh, 100dvh)} }
@@ -2042,8 +2110,8 @@ main.pfin .vlist .plate{transition:opacity .45s ease}
 .brand.alt.settle .bmark > span{color:#112233;transition:--bgt 1s ease,color 1s ease}
 /* the empty garage's welcome, quiet, over the add vehicle box */
 /* the empty garage's intro (gIntroHTML; every part's start is its own animation-delay, set by the script).
-   "welcome to lebs.haus": the wordmark's own type (its size, weight 100, its tracking), in the middle of the screen between the top (below the notch) and the tab bar */
-.gwelcome,.gdot{position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:var(--navh,0px);z-index:1;display:grid;place-items:center;margin:0;pointer-events:none}
+   "welcome to lebs.haus": the wordmark's own type (its size, weight 100, its tracking), in the middle of the screen */
+.gwelcome,.gdot{position:fixed;left:0;right:0;top:0;bottom:0;z-index:1;display:grid;place-items:center;margin:0;pointer-events:none}   /* (the screen's own middle, top edge to bottom edge: the tab bar isn't on the page until both are gone, so the middle of the room over it read as high on a page with nothing else on it) */
 .gwelcome{animation:gwel 3s linear both}
 .gwelcome span{font-size:44px;font-weight:100;line-height:1.1;letter-spacing:-.01em;color:var(--ink);white-space:nowrap;text-box:trim-both cap alphabetic}   /* (centered on its letters: from the tall letters' tops to the line they sit on) */
 @media (max-width: 600px){ .gwelcome span{font-size:38px} }   /* (a phone's wordmark is 38px; smaller only if the line wouldn't fit inside the page's 16px edges: measured as drawn, in whatever font, by gIntroFit) */
@@ -2138,10 +2206,21 @@ body.gardening .srch{position:relative;z-index:1}   /* (the search page stays in
 }
 /* the reserved and blocked names fold away under a quiet "show N names" (the list holds words nobody wants to look at), with the clear hover */
 .a-nm .nshow:has(+ .chips){padding-bottom:7.25px} .a-nm .chips{margin-bottom:10px}   /* (the names shown: "hide n names"' feet 12px over their pills, and the pills end 16px over the card's end; they were 16.7 and 20. folded, "show n names" is the card's last thing: 8.75px under it, so its feet are as far from the card's end as the heading's ink from its top, 20.3px; it was 12, and 23.7) */
-.a-nm .nshow{display:block;padding:0 0 8.75px;font-size:14px;font-weight:300;color:color-mix(in srgb, var(--muted) 60%, transparent);transition:color .25s var(--ease)}
-.a-nm .nshow .chov{transition:font-weight .25s var(--ease)} .a-nm .nshow .chov::after{font-weight:450}
-.a-nm .nshow:active{color:var(--muted)} .a-nm .nshow:active .chov{font-weight:450}
-@media (hover: hover){ .a-nm .nshow:hover{color:var(--muted)} .a-nm .nshow:hover .chov{font-weight:450} }
+:is(.a-nm,.a-col) .nshow{display:block;padding:0 0 8.75px;font-size:14px;font-weight:300;color:color-mix(in srgb, var(--muted) 60%, transparent);transition:color .25s var(--ease)}
+:is(.a-nm,.a-col) .nshow .chov{transition:font-weight .25s var(--ease)} :is(.a-nm,.a-col) .nshow .chov::after{font-weight:450}
+:is(.a-nm,.a-col) .nshow:active{color:var(--muted)} :is(.a-nm,.a-col) .nshow:active .chov{font-weight:450}
+@media (hover: hover){ :is(.a-nm,.a-col) .nshow:hover{color:var(--muted)} :is(.a-nm,.a-col) .nshow:hover .chov{font-weight:450} }
+/* admin, named colors: the suggested colors fold away under "show suggested colors", the names card's own quiet line. open: a "check for new colors" pill, a
+   note, then a row a color: its name, its make and kind, the hex the lists have now and the one on the car (each with its dot), and under them its three pills, 8px
+   apart, so a row fits a 320px screen. a row being changed has the name in a box and the hex in the new color's hex pill */
+.a-col .nshow:has(+ .sgs){padding-bottom:7.25px} .a-col .sgs .arow{margin:0} .a-col .sgs .alist{margin-bottom:0}   /* (the names card's own measures: the line's feet 12px over the pill, and the card ends 16px under the last row's pills) */
+.ai.sg{flex-wrap:wrap;row-gap:8px} .ai.sg .t{flex:1 1 100%;order:0;overflow-wrap:anywhere} .ai.sg .sgb{order:1} .sg .t b{font-weight:400}
+.sgc{display:flex;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:6px} .sgc .cdot,.sgc .sgar{flex:none}
+.sgc .cdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.sgc .sgar{font-style:normal;color:var(--muted);margin:0 8px}
+.sgb{display:flex;gap:8px;flex:none}
+.sg .t > .atw{display:flex;margin-bottom:6px} .sg .sgn{width:100%}
+.sg.busy{opacity:.5;pointer-events:none}
 /* admin on a wide computer screen: people get their own column to the right of the settings, waitlist and feedback one to the left,
    both starting level with the first card, so it all shows without scrolling. narrower windows and phones keep the one column
    (people, then waitlist, then feedback, at the bottom). */
@@ -2293,7 +2372,8 @@ main.inlmode .vlist:not(:has(.card.veh)), main.ghosted .vlist .card.veh.imerge{v
  .onerow .orv{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-weight:400;min-width:0}   /* (the dot and its word: a paint name's own 7px) */
 .onerow .orv .cap{text-transform:uppercase} .onerow.short .rgx{display:none}   /* (the vin and title no's last 4 keep their capitals; see sync for .short) */
 .onerow .orv i{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}   /* (the named colors' dot) */
-.onerow .orv small{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .onerow.on:not([data-k="ext"],[data-k="int"],[data-k="str"],[data-k="whl"],[data-k="brk"]) .orv small{display:none}   /* (a style row keeps its color's name beside its dot while it's open; a details row's words are in its boxes then) */
+.onerow .orv small{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .onerow.agbad .orv small{color:var(--danger)}   /* (again linked to an entry that isn't sold now: its words in the site red, its box outlined when it's open) */
+.pdate select#vag{min-width:0;text-overflow:ellipsis}   /* (a phone's own picker for again: its long choices are cut at the box's edge, not run past it) */ .onerow.on:not([data-k="ext"],[data-k="int"],[data-k="str"],[data-k="whl"],[data-k="brk"]) .orv small{display:none}   /* (a style row keeps its color's name beside its dot while it's open; a details row's words are in its boxes then) */
 .pchip.on,.pchip.on:hover{--bgt:var(--accent);background:var(--bgt);color:var(--accent-ink)}   /* ("pts" switched on: the chips' own look when on) */
 .onep{display:flex;flex-direction:column;gap:12px;padding-bottom:8px} .onep[hidden]{display:none}   /* (every bubble in a card 12px apart; under the part, the rows' own 8px) */
 /* the list's rows are as tall as the card's bottom row ("delete vehicle ... done", 38.6px): the 16px name's 22.4px line and 8px over and under it (they were 14px, 50.4 tall).
@@ -2316,10 +2396,12 @@ main.inlmode .vlist:not(:has(.card.veh)), main.ghosted .vlist .card.veh.imerge{v
    their twelve, the gaps taken out), three at the left of the line (pscb, pccb, pccb's +) and the colors after it. a 320px phone's 8 columns: the colors start a row of their own, no line */
 #psbk .cswatch{--bcw:calc((100% - 99px) / 12);grid-template-columns:var(--bcw) 1px var(--bcw) 1px repeat(8,var(--bcw))}   /* (pscb, a line, pccb, a line, the colors: each line a 1px column with the dots' own gap either side) */
 @media (max-width: 600px){ #psbk .cswatch{--bcw:calc((100% - 83px) / 8);grid-template-columns:var(--bcw) 1px var(--bcw) 1px repeat(6,var(--bcw))} }   /* (a phone: the eight dots and the two lines fill the row, bigger: 100% less the two 1px lines and nine 9px gaps, over eight) */
-@media (max-width: 350px){ #psbk .cswatch{grid-template-columns:repeat(8,1fr)} #psbk .cswatch .csdiv{display:none} #psbk .cswatch .brk2{grid-row:3} }
+@media (max-width: 350px){ #psbk .cswatch{grid-template-columns:repeat(8,minmax(0,1fr))} #psbk .cswatch .csdiv{display:none} #psbk .cswatch .brk2{grid-row:3} }
 #psbk .cswatch .csl{grid-row:2;grid-column:1;justify-self:center;font-size:13px;font-weight:400;line-height:1;color:var(--muted);margin-top:-1px}   /* (400, the body's weight, and 1px up from the dots' row gap) */
 #psbk .cswatch .csl2{grid-column:3}   /* ("pccb" under its own dot, the third column: the line is the second) */
-@media (max-width: 350px){ #psbk .cswatch .csl2{grid-column:2} }   /* (no lines there: pccb is the second column) */
+@media (max-width: 350px){ #psbk .cswatch .csl2{grid-column:2} #psbk .cswatch .csl{font-size:11px} }   /* (no lines there: pccb is the second column. a dot's column never takes its word's width, which made the first two dots bigger than the rest; the words 11px, so the two stay apart) */
+#psbk.nopc .cswatch{grid-template-columns:repeat(8,minmax(0,1fr))} #psbk.nopc :is(.brk0,.csdiv,.csl){display:none} #psbk.nopc .cswatch .brk2{grid-row:auto}   /* (not a porsche: no pscb or pccb, so the colors are a plain row of dots, as every other part's) */
+@media (min-width: 601px){ #psbk.nopc .cswatch{grid-template-columns:repeat(12,minmax(0,1fr))} }
 .onep .dotn{margin:12px 0 0} .onep .dotn[hidden]{display:none}   /* (a color part's name box: 12px under its dots, as bubbles are) */
 .onep .dotsug{margin:12px 0 0} .onep .dotsug[hidden]{display:none}   /* (the named colors offered under that box: 12px under it, as bubbles are; .onep's own margin:0 had put them right on its edge) */ .onelist .onep .pick-h{order:9;margin:8px 2px 0}
 .onelist .onep .pick-h:not(:has(.accx:not([hidden]))){margin:0}
@@ -2375,6 +2457,14 @@ main .vlist > .vedoff{content-visibility:hidden}   /* (cards out of sight while 
    armed, its red bubble with the note has the row to itself until it's tapped again or times out */
 .card.veh.ved .vacts .addpart{display:none}   /* (while a car is edited, "delete vehicle" has "add item"'s place at the left of the row) */
 :is(.vacts,.iedacts) .dellink{flex:0 1 auto;min-width:0;margin:6px auto 0 0;padding:6px 12px}
+/* a dealer's editor on the narrowest screens: "delete", "pending", "sold" and "done" at their own sizes need 259px (54 + 78.6 + 8 + 53.1 + 8 + 57.3, measured) and
+   the row has the screen less 78px, so under 337px "delete" was squeezed and its word ran onto "pending". there the row's three pills are 10px a side (13 elsewhere: the
+   most that fits a 320px screen, six sides sharing the 17px) and "delete" keeps a pill's 8px to the next one (12): 237px of the 242. every other screen is as it was */
+@media (max-width: 336px){
+  .card.veh.ved .vacts:has(.pendbtn) :is(.soldbtn,.editveh[data-act="veddone"]){padding-left:10px;padding-right:10px}
+  .card.veh.ved .vacts:has(.pendbtn) .soldbtn.on .s0{right:10px}
+  .card.veh.ved .vacts:has(.pendbtn) .dellink:not(.armed){padding-right:8px;flex-shrink:0}
+}
 :is(.vacts,.iedacts) .dellink:not(.armed){padding-left:0}   /* (its words start where "add item" starts, at the card's edge) */
 :is(.vacts,.iedacts) .dellink.armed{--bgt:transparent;background:var(--bgt);color:var(--danger);padding:0;margin-top:9.5px;margin-bottom:1.5px}   /* (in the row the red bubble holds "confirm delete" alone; "this can't be undone" is red words to its right, 12px away like any two bubbles) */
 :is(.vacts,.iedacts) .dellink.armed .dtxt{background:var(--danger);color:#fff;padding:5px 13px 6px;border-radius:999px;font-size:13px;font-weight:650;line-height:1.2}   /* (in the card's row it's done's twin in the site red, as "sold" is: done's padding, size and place, 9.5px under the row's line, so the row keeps its height) */
@@ -2475,6 +2565,8 @@ main .vlist > .vedoff{content-visibility:hidden}   /* (cards out of sight while 
    "details", is 12px under the heading's line (this margin and the heading's own 8px fold into one); the date's brings 4px over it, on top of the 8px already under the
    price's box or the price's row */
 .vedit .onelist > .onep:is([data-k="ppr"],[data-k="pdt"],[data-k="mil"],[data-k="trn"],[data-k="eng"],[data-k="vin"],[data-k="tit"],[data-k="reg"]){margin:-2px -2px;padding-bottom:0}   /* (and the list's own 2px each side: a detail's box is as wide as the year make model box over it, edge to edge; it was 4px narrower) */   /* (a detail's box takes exactly its row's room: the box is 42.4px (its 10px padding and the 22.4px line), the row 38.4px (8px and the same line), so it reaches 2px past the row at the top and bottom and its words sit where the row's were. nothing over or under it moves) */
+.vedit .oneh[data-sec="spec"] + .onelist > .onep[data-k="unt"]{margin:-2px -2px;padding-bottom:0}   /* (a person's unit, among the specs: its box as the engine's and the transmission's) */
+.vedit .oneh[data-sec="spec"] + .onelist > .onep:is([data-k="unt"],[data-k="trn"],[data-k="eng"]):not([hidden]):not(:has(~ :not([hidden]))){margin-bottom:13px}   /* (a text box that ends the specs, no row or pill under it: as far over the line under the list as it is under the words of the row over it, 13px from their baseline, measured. the heading under the list has a smaller margin of its own, which folds into this one. it stood 3.9px over the line) */
 .vedit .onelist > .onep.oafter{margin-top:14px}   /* (two boxes out at once, as purchase price and purchase date both empty: 12px between them, as bubbles are, over the box above's own 2px) */
 .vedit .onep[data-k="reg"] .rx{display:none}   /* (its box says "registration", as its row does: the words don't change when it opens) */
 .vedit .onelist > .onep .pdate .dbtn{margin:-2px 0}   /* (the date button's 2px padding kept, but not its room: the date box is as tall as the others, 42.4px) */
@@ -2710,7 +2802,7 @@ html.inllock,html.inllock body,html.vedlock body{overflow:hidden} html.inllock,h
 /* a dealer's card, opened: the vin (and title) under the price is a row of its own, with a divider over it as under every other part, and its pill the price row's
    9px from each divider (the row's 11px less the 2px the pill reaches past it). the pill never gives up its width to the row */
 .vbody > .parts:has(.dprice) + :is(.vrow,.vnums){border-top:1px solid var(--line);padding-top:11px;padding-bottom:11px}
-.vbody > .parts:has(.dprice) + .vnums > .vrow{padding-top:0;padding-bottom:0}
+.vbody > .parts:has(.dprice) + .vnums > .vrow{padding-top:0;padding-bottom:0} .vbody > .parts:has(.dprice) + :is(.vrow,.vnums) + .parts{margin-top:0}   /* (a list under it kept its own 6px over its line, so the row stood 6px nearer the line over it) */
 .vrow .num.vmask{flex:none}
 /* a dealer's website box and, at its right, the hex for its pill's color: the editor's hex box (.hexrow), 12px apart as every box is, as tall as the website box, the hex as wide as six digits */
 .dsrow{display:flex;gap:12px;margin-bottom:12px} .dsrow > .field{flex:1;min-width:0;margin:0}
@@ -2789,3 +2881,14 @@ html.xapp .gate2 > .gdhead{padding-top:30px}   /* (30px from the window's top ed
 .bgrow .bgopt.cnopt{border-radius:99px!important;box-shadow:none;color:var(--ink)} .bgrow .bgopt.cnopt.on{background:var(--accent);color:var(--accent-ink);box-shadow:none}
 .pdate .iepa{padding:0}   /* (an item's price: no room of its own inside its row, as a vehicle's price has none; it had a browser's 1px 2px) */
 .atw:has(#imax){min-height:46.4px} .atw .icol{font-weight:400}   /* (the box keeps a box's height now that its number's own 12px padding is the pill's; the number is the regular weight, as anything typed) */
+/* an iphone that stops at ios 15 (the first se): container queries came with ios 16, so a browser without them is one of those.
+   the sign-in intro is the dot alone: no color code, no slide (the code keeps its room, unseen, so the intro's measures and times stay as they are).
+   a car's bar is its paint alone, no stripe or accent (the card still names them): the stripes' layer of their own isn't cut to the card's round corners there */
+@supports not (container-type:inline-size){
+  .gdrow{animation:none} .gdclip{visibility:hidden}
+  .veh .paint.acc.acc.acc.acc.acc{--ab:0px;--ac:var(--pc2,var(--pc))!important;--ac2:var(--pc2,var(--pc))!important;--tr:var(--pc2,var(--pc))!important;will-change:auto}
+  .ptsflag:not(.on){--off:var(--muted);opacity:.5}   /* (a flag pill that's off: its half strength grey is a color-mix, which came with ios 16.2, so there it lost its outline and read as a plain word. "public" beside a price that isn't) */
+  .veh .paint{clip-path:inset(0 -6px 0 0 round 18px 0 0 18px)}   /* (the bar cuts its own corners, the card's 18px on a shape 18px wide: while a car is edited the card moves and its middle scrolls, and the card's own corners stop cutting the bar there) */
+}
+@media (max-width: 350px){ .ivr:has(.ivcode:not(.ivgen)) .ivf{display:none} }   /* (the smallest screen: "invite" once there is a code beside it, so the row stays one line) */
+@media (max-width: 350px){ .dday{width:100%;max-width:36px;height:auto;aspect-ratio:1;place-self:center} }   /* (a day is a circle: in a card this narrow a seventh of the row is less than its 36px height, so the picked day was taller than wide) */

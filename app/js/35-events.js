@@ -3,6 +3,8 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act],[data-view]'); if (!el || sheet.contains(el)) return;
   if (typeof extraClick === 'function' && extraClick(el)) return;   // (a site's own pages' buttons, before the app's)
   if (el.dataset.view) {
+    // (off to another page with a sold price the editor holds, not saved anywhere: asked first)
+    if (el.dataset.view !== view && VED && VED.node && VED.node._held && VED.node._held()) { VED.node._heldAsk().then(y => { if (y) el.click(); }); return; }
     if (el.classList.contains('tab') && !ME && el.dataset.view !== view && (el.dataset.view === 'search' || el.dataset.view === 'garage') && (view === 'search' || view === 'garage')) { pgFade = true; setTimeout(() => { pgFade = false; }, 0); }   // (only logged out, going between search and garage: that tap's drawing is animated. every other page change is instant)
     if (el.classList.contains('tab') && el.dataset.view === 'garage' && view === 'garage' && !ME) return;   // (the logged-out garage's tab does nothing while you're on it, like search: pressing it no longer restarts the animation)
     if (el.classList.contains('tab') && searchTab(el.dataset.view)) return;
@@ -22,6 +24,7 @@ document.addEventListener('click', e => {
   else if (act === 'editveh') { const v = findVeh(el.dataset.car); if (v) { if (VEH_WIP) vedOpen(v); else vehSheet(v); } }   // (a dealer's own cars too)   // (in its own card; a dealer's car keeps the card over the page)
   else if (act === 'veddone') { const b = VED && VED.node.querySelector('#ok'); if (b) b.click(); }
   else if (act === 'soldtap') soldFold();
+  else if (act === 'again') agGo(el.dataset.car, el.dataset.k || '');   // (a card's "again" or "alumni" chip: the earlier entry, opened: 17t-again.js)
   else if (act === 'sorttog') toggleSort();
   else if (act === 'urow') uRowSet(el.dataset.k);
   else if (act === 'usort') { const k = el.dataset.k; uSort = k === 'custom' ? null : !uSort || uSort.by !== k ? {by: k, asc: false} : {by: k, asc: !uSort.asc}; render(); }
@@ -43,7 +46,7 @@ document.addEventListener('click', e => {
   else if (act === 'ptog') { const p = el.dataset.p, on = !ME[p], w = {hide_prices: 'prices', hide_owned: 'time owned', hide_items: 'items', hide_plates: 'plates', hide_sold: 'sold vehicles'}[p] || 'that'; el.classList.toggle('on');
     ME = Object.assign({}, ME, {[p]: on}); hintFlip(document.getElementById('privhint'), privHint(false));   // the note slides to its new lists right away
     setProfile({[p]: on}, w + (on ? ' hidden' : ' showing'), true).then(ok => { if (!ok) { ME = Object.assign({}, ME, {[p]: !on}); render(); } }); }   // didn't save: back as it was
-  else if (act === 'plate') { const v = findVeh(el.dataset.car); if (v) { if (el.classList.contains('hid')) plateHide(v, el, false); else plateSheet(v); } }   // (a hidden plate: a tap brings it back)
+  else if (act === 'plate') { const v = findVeh(el.dataset.car); if (v) { if (el.closest('.dplrow')) dplOpen = ''; if (el.classList.contains('hid')) plateHide(v, el, false); else plateSheet(v); } }   // (a hidden plate: a tap brings it back)
   else if (act === 'pw') pwSheet();
   else if (act === 'export') garageExport();
   else if (act === 'csvimp') csvImport();   //
@@ -96,6 +99,10 @@ document.addEventListener('click', e => {
     api('admin/site', {[f]: next}).catch(() => ({ok: false, error: NO_REACH})).then(j => { if (j.ok) { if (A) A.site = j.site; setSite(j.site); } else { toast(j.error || 'didn’t work'); el.classList.toggle('on', !nowOn); el.setAttribute('aria-checked', !nowOn); if (c) c.textContent = plateCount(); } });
   }
   else if (act === 'nshow') { aNames = !aNames; render(); }
+  else if (act === 'sgshow') { aSug.open = !aSug.open; sugDraw(); const b = main.querySelector('[data-act=sgshow]'); if (b && KEYS) b.focus(); }   // (admin's suggested colors: opened and shut in place)
+  else if (act === 'sgcheck') sugCheck();
+  else if (act === 'sgok' || act === 'sgno') sugDo(el.closest('.sg'), act === 'sgok');
+  else if (act === 'sgedit' || act === 'sgcancel') { const k = el.closest('.sg').dataset.k; aSug.edit = act === 'sgedit' ? k : ''; sugDraw(); if (act === 'sgedit') { const i = [...main.querySelectorAll('.sg')].find(x => x.dataset.k === k); if (i && DESK()) i.querySelector('.sgn').focus(); } }
   else if (act === 'cadd') { const n = el.dataset.n, box = el.parentElement.querySelector('.icol'), hx = aColHex(box.querySelector('.achex').value); if (!hx) { box.classList.add('bad'); box.querySelector('.achex').focus(); return; }
     const sc = siteColors(); adminDo('admin/site', {colors: {e: sc.e.filter(x => x[0] !== n).concat([[n, hx]]), i: sc.i}}).then(j => { if (j && j.site) setSite(j.site); const q = main.querySelector('#acq'), r = main.querySelector('.acres'); if (q && r) { q.value = aColQ; r.innerHTML = aColHTML(aColQ); } }); }
   else if (act === 'cdel') { const l = el.dataset.l, n = el.dataset.n, mk = el.dataset.mk || ''; askSheet({title: 'take “' + n + '” off the color lists?', text: (mk ? 'only ' + mk + '’s “' + n + '” goes. ' : '') + 'cars already saved with it keep their color.', yes: 'remove ' + n}).then(y => { if (y) adminDo('admin/site', {dcolordel: {l, n, mk, builtin: !!el.dataset.b}}).then(j => { if (j && j.site) setSite(j.site); const q = main.querySelector('#acq'), r = main.querySelector('.acres'); if (q && r) { q.value = aColQ; r.innerHTML = aColHTML(aColQ); } }); }); }
@@ -108,6 +115,8 @@ document.addEventListener('click', e => {
       let fits = false; if (on && mid) { const tw = document.createTreeWalker(mid, NodeFilter.SHOW_TEXT), rg = document.createRange(); let end = 0;   // (the words themselves, each run of text: a box around them would be as wide as the card)
         for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (!n.nodeValue.trim()) continue; rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.width > 0 && q.right > end) end = q.right; } fits = cur.getBoundingClientRect().left - end >= 16; }
       cur.classList.toggle('on', on && fits); }); }
+  else if (act === 'dpldel') { if (el.onclick) return;   // (a dealer's plate taken off, two presses as every delete: the first one here, the second is armDelete's own. as "remove plate" on the plate's card, its location goes with it)
+    armDelete(el, 'location goes too', () => dplSoft(el, () => gOp({kind: 'vehicle', id: el.dataset.car, fields: {plate: '', state: '', plate_style: '', reg_tag: null}})), 'confirm remove'); el.onclick(); }
   else if (act === 'dplset' && view === 'garage') { const v = findVeh(el.dataset.car), st = el.dataset.st; if (v && v.state !== st) dplSoft(el, () => gOp({kind: 'vehicle', id: v.id, fields: {state: st}})); else { dplOpen = ''; render(); } }   // (a dealer's own car: moved to their other place, saved like any change to it)
   else if (act === 'dplset') { const id = el.dataset.car, st = el.dataset.st, v = uView && uView.p && [...(uView.p.vehicles || []), ...(uView.p.skipped || [])].find(x => x.id === id); if (!v || v.state === st) { dplOpen = ''; render(); return; }
     dplSoft(el, () => { render(); if (typeof dealerAdminState === 'function') dealerAdminState(id, st, v); }); }   // (the admin moving a listing kept by a private extra; without one the places just close)
@@ -180,16 +189,18 @@ document.addEventListener('click', e => {
     if (old) { if (!isAdmin()) return; row.dataset.busy = '1'; cancelAnimationFrame(old._raf); clearTimeout(old._ok); old.classList.add('out'); row.querySelectorAll('.ivcp, .ivx').forEach(cw => { cw.classList.remove('in'); cw.classList.add('out'); setTimeout(() => cw.remove(), 150); });
       setTimeout(() => { old.remove(); delete row.dataset.busy; row.insertAdjacentHTML('beforeend', IV_GEN); row.querySelector('.ivgen').classList.add('in'); }, 200); return; }
     row.dataset.busy = '1';
-    const sym = bt => { if (!bt.isConnected || row.querySelector('.ivx')) return; bt.insertAdjacentHTML('beforebegin', IV_CP); bt.previousElementSibling.classList.add('in'); };   // (the copy symbol, once the whole code is there: it fades in left of the bubble)
+    // (the symbol has its room from the start, unseen, and is only shown at the end, so nothing on the line is laid out again when the code finishes)
+    const room = bt => { bt.insertAdjacentHTML('beforebegin', IV_CP); bt.previousElementSibling.style.visibility = 'hidden'; };
+    const sym = bt => { const cp = bt.isConnected && row.querySelector('.ivx'); if (!cp) return; cp.style.visibility = ''; cp.classList.add('in'); };   // (the copy symbol, once the whole code is there: it fades in left of the bubble)
     const play = code => {
       const gen = row.querySelector('.ivgen');
       if (gen) {   // the generator pill turns into the code's bubble: the plus fades, the pill widens to fit the code, then the code types out
-        const fin = document.createElement('button'); fin.className = 'ivcode mono'; fin.style.cssText = 'position:absolute;visibility:hidden'; fin.innerHTML = `<span class="ivt">${code}</span>`;
-        row.appendChild(fin); const w = fin.getBoundingClientRect().width; fin.remove();
-        gen.style.width = gen.getBoundingClientRect().width + 'px'; gen.querySelector('svg').style.opacity = '0';
+        const w0 = gen.getBoundingClientRect().width + 'px'; gen.style.width = w0; gen.querySelector('svg').style.opacity = '0';
         setTimeout(() => {
           gen.classList.remove('ivgen', 'in'); gen.classList.add('mono'); gen.dataset.act = 'ivcode'; gen.setAttribute('aria-label', isAdmin() ? 'hide' : 'copy your invite link');
-          const t = document.createElement('span'); t.className = 'ivt'; gen.replaceChildren(t); gen.offsetWidth; gen.style.width = w + 'px';
+          const t = document.createElement('span'); t.className = 'ivt'; gen.replaceChildren(t); room(gen);
+          // (the pill itself, holding the whole code, says how wide it ends, so letting its width go at the end changes nothing)
+          t.textContent = code; gen.style.transition = 'none'; gen.style.width = ''; const w = gen.getBoundingClientRect().width; t.textContent = ''; gen.style.width = w0; gen.offsetWidth; gen.style.transition = ''; gen.style.width = w + 'px';
           // (the code types in a letter at a time, sign up's own animation and pace (INV_TYPE): no random letters first)
           let i = 0;
           const tick = () => { if (!gen.isConnected) return;
@@ -200,7 +211,7 @@ document.addEventListener('click', e => {
         return;
       }
       const bt = document.createElement('button'); bt.className = 'ivcode mono in'; bt.dataset.act = 'ivcode'; bt.setAttribute('aria-label', isAdmin() ? 'hide' : 'copy your invite link');
-      const t = document.createElement('span'); t.className = 'ivt'; t.textContent = code; bt.appendChild(t); row.appendChild(bt);
+      const t = document.createElement('span'); t.className = 'ivt'; t.textContent = code; bt.appendChild(t); row.appendChild(bt); room(bt);
       const r0 = bt.getBoundingClientRect(); bt.style.width = r0.width + 'px'; bt.style.height = r0.height + 'px'; t.textContent = '';   // (the bubble is already its final size while it fills)
       let i = 0;
       const tick = () => { if (!bt.isConnected) return;
@@ -225,9 +236,9 @@ document.addEventListener('click', e => {
   }
   else if (act === 'ivfreeze') { const on = el.dataset.on !== '1'; api('admin/invitefreeze', {username: el.dataset.u, on}).then(j => { if (!j.ok) { toast(j.error || 'couldn’t change it'); return; } loadAdmin(); }); }
   // verify and dealer change on the press (the chip and the person's row in A), then are saved; a refusal puts them back. they waited for the save and admin's reload
-  else if (act === 'dealer' || act === 'verify') { const u = el.dataset.u, on = !el.classList.contains('on'), x = A && A.users.find(y => y.username === u), k = act === 'dealer' ? 'kind' : 'verified', was = x ? x[k] : null;
-    if (x) { x[k] = act === 'dealer' ? (on ? 'dealer' : null) : on; if (act === 'verify' && ME && ME.username === u) ME.verified = on; render(); }
-    adminDo('admin/' + act, {username: u, on}).then(j => { if (!j && x) { x[k] = was; if (act === 'verify' && ME && ME.username === u) ME.verified = !!was; render(); } }); }
+  else if (act === 'dealer' || act === 'verify' || act === 'sample') { const u = el.dataset.u, on = !el.classList.contains('on'), x = A && A.users.find(y => y.username === u), k = act === 'dealer' ? 'kind' : act === 'sample' ? 'sample' : 'verified', was = x ? x[k] : null, mine = act !== 'dealer' && ME && ME.username === u;
+    if (x) { x[k] = act === 'dealer' ? (on ? 'dealer' : null) : on; if (mine) ME[k] = on; render(); }
+    adminDo('admin/' + act, {username: u, on}).then(j => { if (!j && x) { x[k] = was; if (mine) ME[k] = !!was; render(); } }); }
   else if (act === 'mhex') { myHex = !myHex; hexSlide(myHex); }
   else if (act === 'uhex') { if (uView) uView.hex = !uView.hex; hexSlide(!!(uView && uView.hex)); dpillFit(); const hd = main.querySelector('header.top.who'); if (hd) hd.classList.toggle('hexon', !!(uView && uView.hex)); }   // (the share button comes and goes with the color code)
   // admin: a one-time sign-in link for someone (copied, and shown in case copying isn't allowed)
@@ -237,7 +248,7 @@ document.addEventListener('click', e => {
   else if (act === 'bkey') (A && A.backup && A.backup.key ? askSheet({title: 'make a new download key?', text: 'the old one stops working, so the nightly script on your computer needs the new one.', yes: 'make a new key'}) : Promise.resolve(true)).then(y => {
     if (y) adminDo('admin/backupkey', {}).then(j => { if (j) secretSheet('download key', j.key, 'shown once. it lets your computer download the nightly copies: paste it into the backup installer, and keep it private.'); }); });
   else if (act === 'loginlink') { const u = el.dataset.u; adminCoded('admin/loginlink', {username: u}).then(j => { if (j) secretSheet('login link for @' + u, location.origin + '/?login=' + j.token, 'works once, for 7 days. send it to them, and don’t open it yourself.'); }); }
-  else if (act === 'reset') { const u = el.dataset.u; askSheet({title: 'reset @' + u + '’s password?', text: 'they’ll be logged out everywhere, and you’ll get a temporary password to send them. their vin, title numbers, registration dates and sold prices stay locked until they enter their recovery key; without it, those four are gone.', yes: 'reset password', danger: true}).then(y => { if (y) adminCoded('admin/reset', {username: u}).then(j => { if (j) secretSheet('temporary password for @' + u, j.temp, 'send it to them, then they can change it from their profile.'); }); }); }
+  else if (act === 'reset') { const u = el.dataset.u; askSheet({title: 'reset @' + u + '’s password?', text: 'they’ll be logged out everywhere, and you’ll get a temporary password to send them. their vin, title numbers, registration dates and private sold prices stay locked until they enter their recovery key; without it, those four are gone.', yes: 'reset password', danger: true}).then(y => { if (y) adminCoded('admin/reset', {username: u}).then(j => { if (j) secretSheet('temporary password for @' + u, j.temp, 'send it to them, then they can change it from their profile.'); }); }); }
   else if (act === 'veh') { const c = el.closest('.card.veh'); if (VED && !VED.closing && c && c.classList.contains('ved')) vedDone(true); else toggleVeh(el); }   // (and what's unsaved in it is saved first, see vedDone)   // (the head of a car being edited folds the editor and the card shut together, as a save does (VED.saved only picks that fold; nothing is saved), instead of dropping the editor and closing the card in one jump)
   else if (act === 'copy' && e.target.closest('.vmask')) { const m = e.target.closest('.vmask'), on = !m.classList.contains('shown'); m.classList.toggle('shown', on); if (on) m.textContent = m.dataset.full; else m.innerHTML = starsHTML(m.dataset.full.length); m.setAttribute('aria-label', (m.getAttribute('aria-label') || '').replace(/ (hidden|showing)\. press to (show|hide)$/, on ? ' showing. press to hide' : ' hidden. press to show')); }   // (no hover note; screen readers hear which it is)   // (the pill: shows the whole number, or masks it again. no copy)
   else if (act === 'copy') { if (el.classList.contains('ok')) return;   // (already copied, check and "copied" showing: nothing to do again)
@@ -262,8 +273,9 @@ main.addEventListener('change', e => {
   if (e.target.classList.contains('hcyx')) { const k = e.target.dataset.k; setTimeout(() => hpYearCheck(k), 0); return; }   // (after the focus has moved: see hpYearCheck)
   if (e.target.id === 'pcol') { const c = snap(e.target.value); if (c && c !== ME.color) setProfile({color: c}, 'color is now ' + c); }
 });
-main.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('achex')) { e.preventDefault(); const b = e.target.closest('.acadd').querySelector('[data-act=cadd]'); if (b) b.click(); } });   // (return in the new color's hex box adds it)
-main.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('achex')) { const box = e.target.closest('.icol'), hx = aColHex(e.target.value), d = box.querySelector('.pdot'); box.classList.remove('bad'); d.classList.toggle('icol0', !hx); d.style.background = hx; return; }   // (the new color's hex: its dot shows it as it's typed)
+main.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('achex')) { e.preventDefault(); const w = e.target.closest('.acadd, .sg'), b = w && w.querySelector('[data-act=cadd], [data-act=sgok]'); if (b) b.click(); } });   // (return in the new color's hex box adds it)
+main.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('sgn')) { e.target.parentElement.classList.remove('bad'); return; }
+  if (e.target.classList && e.target.classList.contains('achex')) { const box = e.target.closest('.icol'), hx = aColHex(e.target.value), d = box.querySelector('.pdot'); box.classList.remove('bad'); d.classList.toggle('icol0', !hx); d.style.background = hx; return; }   // (the new color's hex: its dot shows it as it's typed)
   if (e.target.id === 'acq') { aColQ = e.target.value; const r = main.querySelector('.acres'); if (r) r.innerHTML = aColHTML(aColQ); return; } });   // (the admin's color search: its results in place, the box keeping the cursor)
 main.addEventListener('input', e => { if (e.target.id === 'imax') e.target.closest('.atw').classList.remove('bad'); if (e.target.classList && e.target.classList.contains('hcf')) { hpFieldInput(e.target); return; } if (e.target.classList && e.target.classList.contains('hcpx')) { hpPctInput(e.target); return; } const k = {wig: 'ig', wem: 'em', wmsg: 'msg', wun: 'un', wlhx: 'hx'}[e.target.id]; if (k) { wlDraft[k] = e.target.value; (k === 'ig' || k === 'un' ? e.target.parentElement : k === 'hx' ? e.target.closest('.atw') : e.target).classList.remove('bad'); }
   const ab = {au: '.atw', ap: '.field', ac: '.invrow'}[e.target.id]; if (ab) e.target.closest(ab).classList.remove('bad'); });   // the waitlist form remembers what's typed, and a red outline (there, on sign up and on log in) clears once its box is typed in

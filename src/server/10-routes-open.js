@@ -39,7 +39,7 @@ async function api(req, env, url) {
       if (hot) out.waitlist_new = (out.waitlist_new || 0) + 1;
     }
     if (u) out.invite = await myInvite(db, u.id);
-    return json({ ok: true, user: out, site: await siteSettings(db) }, 200, cookieMove(req, u));
+    return json({ ok: true, user: out, site: await siteSettings(db) });
   }
 
   if (path === '/api/signup' && method === 'POST') {
@@ -47,6 +47,7 @@ async function api(req, env, url) {
     const username = String(body.username || '').trim().toLowerCase(), pw = String(body.password || ''), px = pxIn(body.px), code = String(body.code || '').trim();
     const heldName = ((await db.prepare('SELECT reserved_name FROM invites WHERE code = ?').bind(code).first()) || {}).reserved_name;
     if (!USERNAME_RE.test(username) && !(SHORT_RE.test(username) && heldName === username)) return err('usernames are 3–20 lowercase letters and numbers');
+    if (subTaken(username)) return err('that username isn’t available');   // (a name kept for the site's own addresses: no one, the admin included)
     if (!px && pw.length < 8) return err('passwords need at least 8 characters');   // (a page that sends the stretched password (px) can't have its length checked here: the page does)
     const isAdmin = same(await sha256(code), String(adminHash(env) || ''));
     let invite = null;
@@ -144,12 +145,12 @@ async function api(req, env, url) {
     if (!u) return err('no one by that name', 404);
     // everyone gets the public view here, the owner included: it's how you check what others see. your full garage is /api/garage
     const owner = false;
-    if (u.private && !owner) return json({ ok: true, profile: { username: u.username, color: u.color, verified: !!u.verified, private: true } });
+    if (u.private && !owner) return json({ ok: true, profile: { username: u.username, color: u.color, verified: !!u.verified, sample: !!u.sample, private: true } });
     await countView(db, req, u, ip);
     // (the private extras' own fields for this profile: PROFILE_HOOKS)
     const more = {}; for (const h of PROFILE_HOOKS) if (h.extra) Object.assign(more, await h.extra(u, name, req, db));
     const hide = { hidePrices: !owner && !!u.hide_prices, hideItems: !owner && !!u.hide_items, hidePlates: !owner && !!u.hide_plates, hideOwned: !owner && !!u.hide_owned, hideSold: !owner && !!u.hide_sold };
-    return json({ ok: true, profile: { username: u.username, color: u.color, verified: !!u.verified, private: false, hide_prices: hide.hidePrices, hide_items: hide.hideItems, hide_plates: hide.hidePlates, hide_owned: hide.hideOwned,
+    return json({ ok: true, profile: { username: u.username, color: u.color, verified: !!u.verified, sample: !!u.sample, private: false, hide_prices: hide.hidePrices, hide_items: hide.hideItems, hide_plates: hide.hidePlates, hide_owned: hide.hideOwned,
       ...(isDealer(u) ? { dealer: dealerOf(u) } : {}), ...more, vehicles: await garageOf(db, u.id, { owner: false, tag: u.username, dealer: isDealer(u), phone: isDealer(u) ? dealerOf(u).phone : '', ...hide }) } });
   }
 
@@ -166,6 +167,7 @@ async function api(req, env, url) {
     // nothing is held for them: an invite made for them can hold the name and the color (admin → invites)
     const name = String(body.name || '').trim().toLowerCase().replace(/^@+/, ''), color = String(body.color || '').trim().toLowerCase();
     if (name && !USERNAME_RE.test(name)) return err('a username is 3 to 20 letters and numbers');
+    if (name && subTaken(name)) return err('that username is taken', 409);   // (kept for the site's own addresses)
     if (color && !/^#[0-9a-f]{3}$/.test(color)) return err('a color is three characters, 0 to 9 and a to f');
     if (name && (await db.prepare("SELECT 1 FROM users WHERE username = ?1 UNION ALL SELECT 1 FROM names WHERE name = ?1 UNION ALL SELECT 1 FROM invites WHERE reserved_name = ?1 AND used_by IS NULL").bind(name).first())) return err('that username is taken', 409);
     if (color && !(await colorsFree(db, [color])).length) return err(color + ' is taken', 409);

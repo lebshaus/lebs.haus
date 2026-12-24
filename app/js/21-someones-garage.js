@@ -27,7 +27,7 @@ function userHTML(){
    search result's tap, which starts their garage loading, yours from the server). the cards wait out of sight until their plate pictures are in
    (PW_MAX at most, the plate gate's own 4s), then come in UW_GAP apart, each over UW_IN, the ones below the screen with the last one showing; the plate
    gate sits that drawing out (waveOn), so the plates come in with their cards. opened again on the same visit, someone's garage shows at once */
-const uSeen = new Set(), UW_GAP = 50, UW_IN = 500, PW_MAX = 4000;   // (50ms apart)   // (each card's fade is .5s (.4s in the version before, .2s earlier), .05 / .5 on every first load, the search's results too (styles.css); the sign in intro keeps its own slower timing: a softer fade, while the cards still go in quickly. still 50ms apart)
+const uSeen = new Set(), UW_GAP = 50, UW_IN = 500, PW_MAX = 4000;   // (50ms apart)   // (each card's fade is .5s (.4s in the version before, .2s earlier), .05 / .5 on every first load, the search's results too (styles.css); the sign in intro's cards too: a softer fade, while the cards still go in quickly. still 50ms apart)
 let waveOn = false, waveN = 0, waveAt = null, waveAnims = [];   // (waveAt: when the cascade that's running began, null while its plates are still loading. waveAnims: its animations, dropped when another takes over)
 const waveCards = root => [...root.querySelectorAll('.vlist > *, .og > .card.veh, .og > .empty, .og > .sechead, .sechead.soldh, .addwrap')];   // (in page order)
 // (`el`: the page was drawn again while a cascade was running (signed in, the account's own data arriving redraws it: the cards then just stood there, no cascade

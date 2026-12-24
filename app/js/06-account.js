@@ -33,6 +33,7 @@ function setMe(u){
   if (u && ME && u.username === ME.username && u.waitlist_new === undefined && ME.waitlist_new !== undefined) u = Object.assign({}, u, {waitlist_new: ME.waitlist_new});
   if (u && ME && u.username === ME.username && u.invite === undefined && ME.invite !== undefined) u = Object.assign({}, u, {invite: ME.invite});   // (only /api/me carries the invite code)
   ME = u || null; S.meta.me = ME;
+  try { cryRefit(); } catch (e) {}   // (the account's key changed elsewhere: the one this page holds is checked against it, see 08-locked-fields.js)
   if (ME) {
     if (S.meta.owner && S.meta.owner !== ME.username) S = {v: 1, meta: {me: ME}};   // someone else's data on this device
     S.meta.owner = ME.username;
@@ -47,6 +48,11 @@ function setMe(u){
 const lumOf = h => { const l = [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * l[0] + .7152 * l[1] + .0722 * l[2]; };
 // a white (or nearly white) paint bar would melt into the white card, so it gets a hairline on its right edge
 const paleP = c => { const h = hex6(c); return !!h && lumOf(h) > .9; };
+// [estimate] (a program's pill has black letters on a light color and white on a darker one. a color is light from .4: a pick, just over the lightest orange of the
+// paint list (signal orange, .394), so every orange and the greens as dark as rs green have white letters. it was .35 for every color, where three oranges and rs green fell a
+// hair on the black side. a grey or a beige keeps .35, white letters being weak on one: a color with under .15 between its strongest and weakest channel, a pick in the gap
+// the paint list has there, its greys and beiges of that lightness all under .12 and its colors all .2 and over)
+const pillLight = h => { const L = lumOf(h), c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); return L >= .4 || (L >= .35 && Math.max(...c) - Math.min(...c) < .15); };
 // (the card's paint bar gets its hairline from a lighter grey down: any paint lighter than the site's own light grey, --fill #edecea. a very pale white, #f2f2f0, was just under paleP's line and its bar all but vanished into the card)
 const paleBar = c => { const h = hex6(c); return !!h && lumOf(h) > lumOf('#edecea'); };
 // a web address or phone number as the server will take it (src/server/03-dealers.js: urlOk, phoneOk), so a box can be outlined before it is sent and dropped
@@ -110,7 +116,10 @@ function applyAccent(){
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyAccent); } catch (e) {}
 // verified badge: a #abc circle with a white check, right after the name (admin gives it to garages vouched for as real)
 const VBADGE = '<svg class="vbadge" viewBox="0 0 20 20" role="img" aria-label="verified"><circle cx="10" cy="10" r="10" fill="#abc"/><path d="M5.8 10.3l2.8 2.8 5.6-5.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const vb = u => u && u.verified ? VBADGE : '';
+// sample badge: a #abc pill that says "sample", in the verified badge's place and never beside it (a sample isn't vouched for). the admin gives it to a garage made
+// to show someone what theirs could look like, so nobody takes it for that person's or dealer's own
+const SBADGE = '<span class="ptsp sbadge"><b>sample</b></span>';
+const vb = u => u && u.sample ? SBADGE : u && u.verified ? VBADGE : '';
 // @abc's dot is a triangle (a triangle's sides are a, b and c, same as the wordmark's #abc roof); everyone else's is a circle
 const TRI_NAMES = ['abc'];
 const SQ_NAMES = ['123', '025'];   // ...and @123 and @025 get a square

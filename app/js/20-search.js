@@ -214,6 +214,20 @@ function fetchUser(name, fresh){
   uPend.set(name, pr); return pr;
 }
 document.addEventListener('pointerdown', e => { const c = e.target.closest && e.target.closest('.ucard[data-u]'); if (c) fetchUser(c.dataset.u); }, true);
+// a garage being opened (lebs.haus/@name, a garage's own address, a search result) that the server turned away for coming too soon after another garage from
+// the same address (429: one a half second, 10-routes-open.js; several opened at once, or many people behind one shared address) is asked for once more, after
+// U_AGAIN and up to U_SPREAD more at random, so garages opened together don't ask again together. the page stays as it was while it loaded. never more than once, and not
+// at all if the visitor has gone somewhere else by then (still: the opener's say, before the wait and after it). the server's limit is the same: a garage asked for again
+// is let through only where any request would be
+const U_AGAIN = 600, U_SPREAD = 500;
+async function userGet(name, still){
+  let j = await fetchUser(name);
+  if (j && j.status === 429 && still()) {
+    await new Promise(r => setTimeout(r, U_AGAIN + Math.random() * U_SPREAD));
+    if (still()) j = await fetchUser(name);
+  }
+  return j;
+}
 let uOpening = '';
 // the search tab keeps its place like an iphone app's tabs: leave from someone's garage and come back, you're still there
 // (same scroll); tap search again while in a garage to go back to the results; tap it on search itself and nothing happens
@@ -234,17 +248,19 @@ function searchTab(to){
 // the address bar follows along: someone's garage lives at lebs.haus/@name (shareable, and the back button works)
 let lastView = '';
 const curPath = () => { try { return decodeURIComponent(location.pathname).replace(/\/$/, '') || '/'; } catch (e) { return location.pathname; } };
-const UROUTE = (curPath().match(/^\/@([a-z0-9]{1,20})$/i) || [])[1];
+const UROUTE = HOST_USER || (curPath().match(/^\/@([a-z0-9]{1,20})$/i) || [])[1];   // (on a username subdomain: its garage)
 function syncPath(){
   const raw = location.pathname, here = curPath(), want = view === 'user' && uView ? '/@' + uView.name : view === 'admin' ? '/admin' : '/';   // (admin has an address of its own)
   // the tab says whose garage this is, as its shared link's preview does (the server titles /@name the same way); anywhere else, the site's name
   if (!document.documentElement.classList.contains('platespage')) document.title = view === 'user' && uView ? '@' + uView.name + ' on ' + SITE_ID.name : view === 'admin' ? 'admin' : SITE_ID.name;
+  if (HOST_USER) return;   // (a username subdomain's address is the garage's own: it stays as it is)
   if (here === want) { if (raw !== want) history.replaceState(null, '', want + location.search); return; }   // tidy /%40name into /@name
   if (here !== '/' && here !== '/admin' && !here.startsWith('/@')) return;
   if (want === '/' || want === '/admin') history.replaceState(null, '', want + location.search);   // (admin's address replaces the page's, as / does: the back button isn't asked to step between them)
   else history.pushState(null, '', want);
 }
 addEventListener('popstate', () => {
+  if (HOST_USER) return;   // (one garage, one address: nothing to step between)
   const m = curPath().match(/^\/@([a-z0-9]{1,20})$/i);
   if (m) { const n = m[1].toLowerCase(); if (!(view === 'user' && uView && uView.name === n)) { view = 'search'; openUser(n); } }
   else if (view === 'user') { view = 'search'; render(); scrollTo(0, 0); }
@@ -254,7 +270,7 @@ async function openUser(name){
   if (uOpening === name) return;   // a second tap while it's on its way does nothing
   uOpening = name;
   const hit = uCache.get(name), cached = hit && Date.now() - hit.t < U_KEEP;
-  const j = await fetchUser(name);
+  const j = await userGet(name, () => uOpening === name && (view === 'search' || (view === 'user' && uView && uView.pending === name)));   // (still wanted: the same two checks as here, under)
   if (uOpening !== name) return;   // they tapped someone else while it loaded
   uOpening = '';
   if (view !== 'search' && !(view === 'user' && uView && uView.pending === name)) return;   // or left search (an /@name link waits on a blank page instead)

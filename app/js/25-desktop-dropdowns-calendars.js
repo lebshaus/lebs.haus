@@ -73,7 +73,7 @@ function dSelect(sel){
   const opts = () => [...sel.options].filter(o => !o.disabled);
   const show = () => { const o = sel.options[sel.selectedIndex]; const real = o && !o.disabled && o.value !== ''; btn.textContent = real ? o.text : (o ? o.text : 'pick one'); btn.classList.toggle('ph', !real); };
   const pick = o => { if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event('change', {bubbles: true})); } show(); };
-  show();
+  show(); sel._show = show;   // (_show: its words again, for a list whose choices are made again while it's on the page)
   let buf = '', bufT = 0;
   // (two letters that are a choice's code, as a state's "tx", go to it first; otherwise the first name starting with what's typed, spaces left out, so "newy" is new york)
   const typeJump = (k, list) => { clearTimeout(bufT); buf += k.toLowerCase(); bufT = setTimeout(() => buf = '', 700); const sq = t => t.toLowerCase().replace(/\s+/g, '');

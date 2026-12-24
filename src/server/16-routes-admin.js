@@ -1,12 +1,10 @@
   if (path === '/api/admin' && method === 'GET') {
-    // dealers' cars saved before their colors were collected: gathered here, once each, as the admin page opens (dcolorsAdd adds only names it hasn't got)
-    try { const dv = (await db.prepare("SELECT v.name, v.paint, v.paint_name, v.accent, v.accent_name, v.trim, v.trim_name, v.interior, v.interior_name, v.dealer FROM vehicles v JOIN users u ON u.id = v.user_id WHERE u.kind = 'dealer'").all()).results || []; await dcolorsAdd(db, dv.map(v => dcolorRows(v)), true); } catch (e) {}   // (each row alone: map's own second argument, the row's number, was taken for the saved fields, and every row after the first threw)
     // every read goes out in one batch (one round trip to the database, not twelve in a row), and so do the two writes after it
     const q = x => db.prepare(x);
     const [rInv, rNames, rUsers, rWait, rFeed, rPlates, rSeen, rHot, rBk, ...rX] = await db.batch([
       q('SELECT i.code, i.created, i.reserved_name, i.color, i.used_at, (i.used_by IS NOT NULL) AS used, u.username AS used_by, (SELECT username FROM users WHERE id = i.made_by) AS made_by, i.max_uses, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = i.code) AS uses FROM invites i LEFT JOIN users u ON u.id = i.used_by WHERE COALESCE(i.personal, 0) = 0 ORDER BY i.created DESC'),
       q('SELECT name, kind FROM names ORDER BY kind, name'),
-      q('SELECT u.username, u.role, u.color, u.verified, u.kind, u.created, i.code AS inv_code, i.frozen AS inv_frozen, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = i.code) AS inv_uses FROM users u LEFT JOIN invites i ON i.made_by = u.id AND i.personal = 1 ORDER BY (u.role = \'admin\') DESC, (u.username = \'dude\') DESC, u.created'),   // (the admin's own row first, then the garage a site starts with, then everyone in the order they joined: the starting garage is made before the admin signs up, and was first)
+      q('SELECT u.username, u.role, u.color, u.verified, u.sample, u.kind, u.created, i.code AS inv_code, i.frozen AS inv_frozen, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = i.code) AS inv_uses FROM users u LEFT JOIN invites i ON i.made_by = u.id AND i.personal = 1 ORDER BY (u.role = \'admin\') DESC, (u.username = \'dude\') DESC, u.created'),   // (the admin's own row first, then the garage a site starts with, then everyone in the order they joined: the starting garage is made before the admin signs up, and was first)
       q('SELECT id, ig, email, msg, name, color, created FROM waitlist ORDER BY created DESC'),
       q('SELECT f.id, f.msg, f.created, u.username, u.color FROM feedback f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created DESC'),
       q('SELECT p.id, p.state, p.name, p.created, u.username, u.color FROM plate_requests p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.created DESC'),
@@ -71,21 +69,59 @@
       if (!o || typeof o !== 'object' || !okList(o.e) || !okList(o.i)) return err('that color list isn’t right');
       await db.prepare("INSERT INTO settings (k, v) VALUES ('colors', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify({e: o.e, i: o.i})).run();
     }
-    if ('dcolordel' in body) {   // a color taken off the lists: a saved one (the dealers' and the admin's) by list, name and make ('' for the main list) is deleted; a built-in one (`builtin`) goes in `coloff`, which the lists skip. cars keep their own hex
-      const d = body.dcolordel || {}, l = d.l === 'i' ? 'i' : 'e', n = String(d.n || '').toLowerCase().trim(), mk = String(d.mk || '').toLowerCase().trim();
+    if ('dcolordel' in body) {   // a color taken off the lists: a saved one (the shared lists' and the admin's) by list, name and make ('' for the main list) is deleted; a built-in one (`builtin`) goes in `coloff`, which the lists skip. cars keep their own hex
+      const d = body.dcolordel || {}, l = COL_LISTS.includes(d.l) ? d.l : 'e', n = String(d.n || '').toLowerCase().trim(), mk = String(d.mk || '').toLowerCase().trim();
       if (!n) return err('which color?');
-      for (const k of ['dcolors', 'colors']) {
-        const row = await db.prepare('SELECT v FROM settings WHERE k = ?').bind(k).first(); let o = null; try { o = JSON.parse((row || {}).v || 'null'); } catch (e) {}
-        if (!o || !Array.isArray(o[l])) continue;
-        const keep = o[l].filter(x => !(Array.isArray(x) && x[0] === n && (x[2] || '') === mk)); if (keep.length === o[l].length) continue;
-        o[l] = keep; await db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, JSON.stringify(o)).run();
-      }
-      { const row = await db.prepare("SELECT v FROM settings WHERE k = 'coldel'").first(); let o = []; try { o = JSON.parse((row || {}).v || '[]'); } catch (e) {} if (!Array.isArray(o)) o = []; const dk = l + '|' + mk + '|' + n;
-        if (!o.includes(dk) && o.length < 3000) { o.push(dk); await db.prepare("INSERT INTO settings (k, v) VALUES ('coldel', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(o)).run(); } }   // (so opening admin doesn't gather it back from a car that has it: dcolorsAdd)
-      if (d.builtin && !mk) { const row = await db.prepare("SELECT v FROM settings WHERE k = 'coloff'").first(); let o = null; try { o = JSON.parse((row || {}).v || 'null'); } catch (e) {} if (!o || !Array.isArray(o.e) || !Array.isArray(o.i)) o = {e: [], i: []};
-        if (!o[l].includes(n) && o[l].length < 3000) { o[l].push(n); await db.prepare("INSERT INTO settings (k, v) VALUES ('coloff', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(o)).run(); } }
+      const less = old => { let o = null; try { o = JSON.parse(old || 'null'); } catch (e) {} if (!o || !Array.isArray(o[l])) return null;
+        const keep = o[l].filter(x => !(Array.isArray(x) && x[0] === n && (x[2] || '') === mk)); if (keep.length === o[l].length) return null; o[l] = keep; return JSON.stringify(o); };
+      await settingChange(db, 'dcolors', less); if (l !== 'w') await settingChange(db, 'colors', less);
+      // (kept in `coldel`, "list|make|name": a removed color is never offered for review again from a car that still has it)
+      await settingChange(db, 'coldel', old => { const o = jsonList(old), dk = l + '|' + mk + '|' + n; return o.includes(dk) || o.length >= 3000 ? null : JSON.stringify(o.concat(dk)); });
+      if (d.builtin && !mk && l !== 'w') await settingChange(db, 'coloff', old => { let o = null; try { o = JSON.parse(old || 'null'); } catch (e) {} if (!o || !Array.isArray(o.e) || !Array.isArray(o.i)) o = {e: [], i: []};
+        if (o[l].includes(n) || o[l].length >= 3000) return null; o[l].push(n); return JSON.stringify(o); });
     }
     return json({ ok: true, site: await siteSettings(db) });
+  }
+  // the named colors on dealers' cars that the shared lists don't have as they are, for the admin to review: read only when asked for, never as admin opens.
+  // each is [list, make, name, #rrggbb] and nothing else (no vehicle, no account), once however many cars have it. left out here: one dismissed before (`colno`), a
+  // name taken off the lists (`coldel`, `coloff`), and one the shared lists already hold with that hex. the page leaves out the rest (the built-in lists are the page's)
+  if (path === '/api/admin/colors/new' && method === 'GET') {
+    const [rv, rs] = await db.batch([db.prepare("SELECT v.name, v.paint, v.paint2, v.paint_name, v.interior, v.interior2, v.interior_name, v.dealer FROM vehicles v JOIN users u ON u.id = v.user_id WHERE u.kind = 'dealer'"),
+      db.prepare("SELECT k, v FROM settings WHERE k IN ('dcolors', 'colors', 'colno', 'coldel', 'coloff')")]);
+    const g = k => ((rs.results || []).find(r => r.k === k) || {}).v, obj = k => { try { const o = JSON.parse(g(k) || 'null'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
+    const dc = dcolorsClean(obj('dcolors')), adm = obj('colors'), off = obj('coloff'), no = new Set(jsonList(g('colno'))), del = new Set(jsonList(g('coldel')));
+    const has = new Set(); for (const l of COL_LISTS) for (const x of dc[l]) has.add(l + '|' + (x[2] || '') + '|' + x[0] + '|' + String(x[1]).toLowerCase());
+    for (const l of ['e', 'i']) for (const x of (Array.isArray(adm[l]) ? adm[l] : [])) if (Array.isArray(x)) has.add(l + '||' + x[0] + '|' + String(x[1]).toLowerCase());
+    const seen = new Set(), rows = [];
+    for (const v of rv.results || []) for (const x of dcolorRows(v)) {
+      const [l, mk, n, h] = x, k = l + '|' + mk + '|' + n + '|' + h, pl = l === 'w' ? 'e' : l;   // (a wheel's name the paints' list had taken off stays off: wheels were kept with the paints before)
+      if (seen.has(k)) continue; seen.add(k);
+      if (no.has(k) || has.has(k) || del.has(l + '|' + mk + '|' + n) || del.has(pl + '|' + mk + '|' + n) || (Array.isArray(off[pl]) && off[pl].includes(n))) continue;
+      if (rows.length < 2000) rows.push(x);
+    }
+    return json({ ok: true, rows });
+  }
+  // a color approved: added to the shared list of its kind for its make, or its hex replaced there. cars keep the hex they were saved with. `of`: [name, hex] as it was on
+  // the car, when the admin changed either before approving, so the one on the car isn't offered again
+  if (path === '/api/admin/colors/add' && method === 'POST') {
+    const c = colorIn(body); if (!c) return err('that color isn’t right');
+    const was = Array.isArray(body.of) ? colorIn({ l: c.l, mk: c.mk, n: String(body.of[0] || ''), h: String(body.of[1] || '') }) : null;
+    { const off = await db.prepare("SELECT v FROM settings WHERE k = 'coloff'").first(); let o = null; try { o = JSON.parse((off || {}).v || 'null'); } catch (e) {}
+      const pl = c.l === 'w' ? 'e' : c.l; if (o && Array.isArray(o[pl]) && o[pl].includes(c.n)) return err('“' + c.n + '” was taken off the lists'); }
+    let out = null, full = false;
+    const done = await settingChange(db, 'dcolors', old => { let o = null; try { o = JSON.parse(old || 'null'); } catch (e) {} o = dcolorsClean(o); out = o; full = false;
+      const x = c.mk ? [c.n, c.h, c.mk] : [c.n, c.h], j = o[c.l].findIndex(y => y[0] === c.n && (y[2] || '') === c.mk);
+      if (j >= 0) { if (String(o[c.l][j][1]).toLowerCase() === c.h) return null; o[c.l][j] = x; } else { if (o[c.l].length >= COL_MAX) { full = true; return null; } o[c.l].push(x); }
+      return JSON.stringify(o); });
+    if (full) return err('that list is full');
+    if (!done) return err('couldn’t save that. try again', 409);
+    if (was && colorKey(was) !== colorKey(c)) await colorNo(db, was);
+    return json({ ok: true, dcolors: out });
+  }
+  // a color dismissed: kept by its list, make, name and hex, so that one isn't offered again (the same name with another hex is). the car isn't touched
+  if (path === '/api/admin/colors/no' && method === 'POST') {
+    const c = colorIn(body); if (!c) return err('that color isn’t right');
+    return (await colorNo(db, c)) ? json({ ok: true }) : err('couldn’t save that. try again', 409);
   }
   if (path === '/api/admin/backupkey' && method === 'POST') {   // a new download key (the one the nightly script on the admin's computer fetches the copies with), shown once; the old one stops working
     const key = randHex(32);
@@ -127,6 +163,7 @@
   if (path === '/api/admin/invite' && method === 'POST') {
     const code = randHex(INVITE_BYTES), rn = String(body.reserved_name || '').trim().toLowerCase() || null;
     if (rn && !SHORT_RE.test(rn)) return err('held names are 1–20 lowercase letters and numbers');   // (the admin's own invite may hold a name shorter than the 3-letter minimum)
+    if (rn && subTaken(rn)) return err('that name is kept for the site’s own addresses');   // (an invite can't hold what no account can be)
     // a group invite: one link for up to max_uses people (2 to 1000); it can't hold a name (that's one person's)
     const max = body.max_uses == null ? null : Math.round(Number(body.max_uses));
     if (max != null && !(max >= 2 && max <= 1000)) return err('a group invite is for 2 to 1000 people');
@@ -148,16 +185,18 @@
   // could be renamed through this route), and an item goes in only with its own new vehicle, in the same request (so nothing is ever added to a car that was there).
   // a request holds whole cars, ADMIN_ADD_MAX changes at most: a car and up to ADMIN_ADD_MAX - 1 of its items
   if (path === '/api/admin/garage' && method === 'GET') {
-    const u = await db.prepare('SELECT id, kind FROM users WHERE username = ?').bind(String(url.searchParams.get('u') || '')).first();
+    const u = await db.prepare('SELECT id, kind, dealer FROM users WHERE username = ?').bind(String(url.searchParams.get('u') || '')).first();
     if (!u) return err('no such user', 404);
-    const vs = (await db.prepare('SELECT name, bought, price FROM vehicles WHERE user_id = ?').bind(u.id).all()).results;
-    return json({ ok: true, kind: isDealer(u) ? 'dealer' : 'person', vehicles: vs });
+    const vs = (await db.prepare('SELECT name, bought, price, ord FROM vehicles WHERE user_id = ?').bind(u.id).all()).results;
+    // (order: each one's place, so the cars added go after the garage's last, in the file's order, as an import into your own garage does)
+    // (places: a dealer's own, as their garage's page has them: a listing with no plate and no state is counted on the first, so a file's units are read there)
+    return json({ ok: true, kind: isDealer(u) ? 'dealer' : 'person', places: isDealer(u) ? dealerOf(u).places : [], vehicles: vs.map(v => ({ name: v.name, bought: v.bought, price: v.price, order: v.ord })) });
   }
   if (path === '/api/admin/garage' && method === 'POST') {
     const u = await db.prepare('SELECT id FROM users WHERE username = ?').bind(String(body.username || '')).first();
     if (!u) return err('no such user', 404);
     const all = (Array.isArray(body.ops) ? body.ops : []).slice(0, ADMIN_ADD_MAX).filter(o => o && (o.kind === 'vehicle' || o.kind === 'item') && !o.op && o.fields && typeof o.fields === 'object' && clip(o.id, 40))
-      .map(o => { const f = ownFields(o.fields); if (o.kind === 'vehicle') for (const k of ['vin', 'title', 'reg_expires', 'sold_for', 'sec']) delete f[k]; return { kind: o.kind, id: clip(o.id, 40), fields: f }; });
+      .map(o => { const f = ownFields(o.fields); if (o.kind === 'vehicle') for (const k of ['vin', 'title', 'reg_expires', 'sold_for', 'sec']) delete f[k]; return { kind: o.kind, id: clip(o.id, 40), fields: f, ...(o.kind === 'vehicle' ? { srev: '' } : {}) }; });   // (a public sold price is kept: it isn't locked. every one is a new car, so its sold price has no changes yet: srev '')
     const ids = k => all.filter(o => o.kind === k).map(o => o.id);
     const have = new Set([...(await inRows(db, 'SELECT id FROM vehicles WHERE id IN (?*)', ids('vehicle'))).map(r => 'v:' + r.id), ...(await inRows(db, 'SELECT id FROM items WHERE id IN (?*)', ids('item'))).map(r => 'i:' + r.id)]);
     const fresh = new Set(), ops = [];
@@ -179,9 +218,12 @@
     const who = await db.prepare("SELECT id, kind, hide_prices, hide_sold, hide_owned, hide_items, hide_was FROM users WHERE username = ? AND role != 'admin'").bind(String(body.username || '').toLowerCase()).first();
     if (!who) return err('no one goes by that name', 404);
     if (isDealer(who) === !!body.on) return json({ ok: true });
-    if (body.on) await db.prepare("UPDATE users SET kind = 'dealer', hide_was = ?, hide_prices = 0, hide_sold = 0, hide_owned = 1 WHERE id = ?").bind(JSON.stringify([who.hide_prices, who.hide_sold, who.hide_owned, who.hide_items].map(x => x ? 1 : 0)), who.id).run();
+    // the switch and every vehicle's details are one batch, at the end: the database takes them all or none, and cloudflare counts a batch as one query. they went one
+    // query a vehicle, past the 50 a request may make on its free plan, so a large garage stopped part way with the account already switched, and another press did nothing more
+    const sets = [];
+    if (body.on) sets.push(db.prepare("UPDATE users SET kind = 'dealer', hide_was = ?, hide_prices = 0, hide_sold = 0, hide_owned = 1 WHERE id = ?").bind(JSON.stringify([who.hide_prices, who.hide_sold, who.hide_owned, who.hide_items].map(x => x ? 1 : 0)), who.id));
     else { const a = jsonOf(who.hide_was), w = Array.isArray(a) && a.length === 4 ? a.map(x => x ? 1 : 0) : [1, 0, 0, 0];
-      await db.prepare('UPDATE users SET kind = NULL, hide_was = NULL, hide_prices = ?, hide_sold = ?, hide_owned = ?, hide_items = ? WHERE id = ?').bind(w[0], w[1], w[2], w[3], who.id).run(); }
+      sets.push(db.prepare('UPDATE users SET kind = NULL, hide_was = NULL, hide_prices = ?, hide_sold = ?, hide_owned = ?, hide_items = ? WHERE id = ?').bind(w[0], w[1], w[2], w[3], who.id)); }
     // a dealer's wheels, brakes, engine and transmission live in its listing (vehicles.dealer), a person's in specs (vehicles.specs): each car's are copied into the
     // kind it is becoming, the kind it was being the newer (what was last edited); where it had none, the other's stay. both are kept. a wheel or brakes that are the same
     // either way (a two-tone wheel's first color, ceramics' caliper color) keep the listing's fuller one
@@ -194,15 +236,21 @@
         const b = Array.isArray(sp.brake) ? String(sp.brake[1] || '') : '', brakes = b === 'red' ? 's' : DEALER_BRAKES.includes(b) || /^pccb (black|red|silver|gunmetal|yellow)$/.test(b) ? b : '';
         const dw = Array.isArray(d.wheel) ? (Array.isArray(d.wheel[0]) ? d.wheel[0][0] : d.wheel[0]) : null, same = sp.wheel && dw === sp.wheel[0] && String(d.wheel[1] || '') === String(sp.wheel[1] || '');
         const dbk = String(d.brakes || ''), dpm = dbk.match(/^pccb ([a-z]+)$/), sameB = brakes && (brakes === dbk || (b === dbk && dpm));
-        const nd = Object.assign({}, d, { wheel: same ? d.wheel : sp.wheel || d.wheel || null, brakes: sameB ? dbk : brakes || dbk, brake: !brakes && Array.isArray(sp.brake) && sp.brake[0] ? sp.brake : d.brake || null,   /* (a caliper color the fixed choices don't have) */ engine: sp.engine || d.engine || '', transmission: sp.transmission || d.transmission || '' });
-        const out = vdealerIn(nd); if (out !== c.dealer) await db.prepare('UPDATE vehicles SET dealer = ? WHERE id = ? AND user_id = ?').bind(out, c.id, ow.id).run();
+        const nd = Object.assign({}, d, { wheel: same ? d.wheel : sp.wheel || d.wheel || null, brakes: sameB ? dbk : brakes || dbk, brake: !brakes && Array.isArray(sp.brake) && sp.brake[0] ? sp.brake : d.brake || null,   /* (a caliper color the fixed choices don't have) */ engine: sp.engine || d.engine || '', transmission: sp.transmission || d.transmission || '', unit: sp.unit || d.unit || '' });   // (a build number goes with them, both ways)
+        const out = vdealerIn(nd); if (out !== c.dealer) sets.push(db.prepare('UPDATE vehicles SET dealer = ? WHERE id = ? AND user_id = ?').bind(out, c.id, ow.id));
       } else {
         const w = Array.isArray(d.wheel) ? d.wheel.slice(0, 2) : null;   // (a two-tone wheel stays two-tone: a person's wheel can be one too. it was cut to its first color here, so a person's own two-tone wheel lost its second color when the switch was pressed and pressed back)
         const pm = String(d.brakes || '').match(/^pccb ([a-z]+)$/), bk = d.brakes === 's' ? 'red' : d.brakes || '', brake = Array.isArray(d.brake) && d.brake[0] ? d.brake : pm ? [BRK[pm[1]], d.brakes] : BRK[bk] ? [BRK[bk], bk] : null;   // (a color of their own first)
-        const out = vspecsIn({ transmission: d.transmission || sp.transmission, engine: d.engine || sp.engine, wheel: w || sp.wheel, brake: brake || sp.brake });
-        if (out !== (c.specs || null)) await db.prepare('UPDATE vehicles SET specs = ? WHERE id = ? AND user_id = ?').bind(out, c.id, ow.id).run();
+        const out = vspecsIn({ transmission: d.transmission || sp.transmission, engine: d.engine || sp.engine, wheel: w || sp.wheel, brake: brake || sp.brake, unit: d.unit || sp.unit });
+        if (out !== (c.specs || null)) sets.push(db.prepare('UPDATE vehicles SET specs = ? WHERE id = ? AND user_id = ?').bind(out, c.id, ow.id));
       }
     }
+    await db.batch(sets);
+    return json({ ok: true });
+  }
+  if (path === '/api/admin/sample' && method === 'POST') {   // the sample badge: a garage the admin made to show someone what theirs could look like. it says so beside the name, in the verified badge's place
+    const r = await db.prepare('UPDATE users SET sample = ? WHERE username = ?').bind(body.on ? 1 : 0, String(body.username || '').toLowerCase()).run();
+    if (!r.meta.changes) return err('no one goes by that name', 404);
     return json({ ok: true });
   }
   if (path === '/api/admin/verify' && method === 'POST') {   // the verified badge: lebs.haus vouches that a garage is real

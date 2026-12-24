@@ -7,6 +7,10 @@ const lc = t => SITE_ID.lowercase ? String(t).toLowerCase() : String(t);
 // (a make, a state, a plate's look, a color's name, a csv's heading, an id) is one of these
 function dict(o){ return Object.assign(Object.create(null), o); }
 const KEY = 'lebs.v2';   // (this device's saved copy, in the browser's storage)
+// a username subdomain (site.json's "subdomains"): this page is that garage alone (HOST_USER, its username; '' anywhere else). the server answers only valid
+// ones with this page. SUB_HOME: the site's own address, from site.json, where everything else is
+const SUB_HOME = SITE_ID.subdomains ? 'https://' + SITE_ID.subdomains.base : '';
+const HOST_USER = (() => { const s = SITE_ID.subdomains, h = String(location.hostname || '').toLowerCase(); if (!s || !h.endsWith('.' + s.base)) return ''; const l = h.slice(0, -s.base.length - 1); return /^[a-z0-9]{1,20}$/.test(l) ? l : ''; })();
 const MON = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 
 const $ = s => document.querySelector(s);

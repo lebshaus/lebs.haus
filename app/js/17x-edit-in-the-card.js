@@ -254,8 +254,12 @@ addEventListener('pointerdown', e => {
 }, true);
 // the editor closing by something other than its "done" pill: what it holds unsaved is saved first (the editor's own _flush; a box that's wrong, the name empty, keeps
 // the last good save), then it closes. shut: the card folds shut with it, as "done" does (the card's head pressed); otherwise the card is left open
+// (a sold price the editor holds, not saved anywhere (it couldn't be locked): asked first, and "keep editing" leaves the editor open)
 function vedDone(shut){ if (!VED || VED.closing || VED.going) return; const V = VED, go = () => { if (VED !== V || V.closing) return; if (shut) V.saved = true; vedClose(); };
-  if (V.node._flush) { V.going = true; V.node._flush().then(go, go); } else go(); }
+  const held = () => V.node._held && V.node._held() ? V.node._heldAsk().then(y => { if (y) go(); else V.going = false; }) : go();
+  if (V.node._flush) { V.going = true; V.node._flush().then(held, held); } else go(); }
+// (and the page closing or reloading with it: the browser's own question)
+addEventListener('beforeunload', e => { if (VED && VED.node && VED.node._held && VED.node._held()) { e.preventDefault(); e.returnValue = ''; } });
 // a save while the editor is open: the page isn't drawn again, which would take the editor out of the page and put it back (the cursor lost, a phone's keyboard
 // down, what's sliding in it cut short). only the car's own card is: its top (the color strip, the name, the line under it, the plate) when what it shows has changed,
 // and its folded details, from what was just saved. the top can change height (a first price takes a line the paint name didn't): the top goes from its old height

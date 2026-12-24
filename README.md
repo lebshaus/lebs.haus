@@ -9,7 +9,7 @@ this is the code [lebs.haus](https://lebs.haus) runs, less a few of its own plat
 - `app/`: the page. `index.html` is its shell, `css/` its styles, `js/` its script in small files by topic, `pages/` the terms, privacy and other pages served beside it.
 - `src/server/`: the server, a cloudflare worker.
 - `site.json`: your copy's name and contact address.
-- `tools/build.js`: joins `app/` and `src/server/` into the files cloudflare runs (`public/` and `src/worker.js`). run it after any change: cloudflare runs the built files as they are.
+- `tools/build.js`: joins `app/` and `src/server/` into the files cloudflare runs (`public/` and `src/worker.js`). run it after any change: cloudflare runs the built files as they are. it takes the notes out of what goes in `public/`, so a visitor isn't sent them, and changes nothing else there: to read the code, read `app/`.
 - `tools/test.js`: the tests. `node tools/test.js` runs the worker on this computer with an empty database and throws it away after, and runs the page's own script in node for what would otherwise need a browser: the csv download and import, and the changes waiting to be sent.
 - `tools/backup/`: optional nightly backups to a mac or windows computer, and the scripts that seal and open them.
 - `ARCHITECTURE.md`: how the parts fit together, for changing your copy.
@@ -52,6 +52,15 @@ optional, and the one part that needs a payment method: cloudflare's storage (r2
    ```
 4. `npx wrangler@4 deploy`. each night's copy is kept 30 days.
 
+## garages at their own address
+
+optional, and off unless you turn it on. with it, `name.example.com` shows @name's garage exactly as anyone signed out sees it at `example.com/@name`. that's all it shows: signing in, editing and every other page stay on `example.com`, and no sign-in carries over to a garage's address. it needs the site on a domain of your own in cloudflare, not only its `workers.dev` address.
+
+1. in `site.json`, add `"subdomains": { "base": "example.com", "skip": ["blog"] }`. `base` is your site's domain. `skip` lists every subdomain you use for something else: it is never a garage, and nobody can take it as a username. www, api, admin, mail, dev, staging, status, cdn and assets are always kept (www goes to the site itself). check that none of your accounts already has one of these names: the account keeps its name, but its address shows nothing. then build and deploy.
+2. in cloudflare's dns for the domain, add a record: type `AAAA`, name `*`, content `100::`, proxied. nothing is sent to that address: the route below answers instead.
+3. in the cloudflare dashboard, add a route to your worker: `*.example.com/*`. for each subdomain in `skip`, add a route with no worker (`blog.example.com/*`): a route comes before a custom domain on the same address, so without one the garages' route would take it over. if `wrangler.jsonc` has `routes` of its own, put `{ "pattern": "*.example.com/*", "zone_name": "example.com" }` there too, so the file and cloudflare agree. taking a route out of the file later may not take it out of cloudflare: check the dashboard, and remove it there.
+4. cloudflare's free certificate covers one level under your domain (`name.example.com`), so there's nothing more to set up. open one of your garages' addresses to check.
+
 ## run it on your own computer
 
 put `ADMIN_CODE_SHA256=<the sha-256>` in a file named `.dev.vars`, then `npx wrangler@4 dev --local --port 8787` and open http://localhost:8787.
@@ -64,7 +73,11 @@ a new version changes the code, not your garage: the vehicles stay in your datab
 - `wrangler.jsonc`: your database's id, and any name you changed.
 - the privacy and terms you made true for your copy, and anything else you changed. read the new ones beside them: a new version can change what they need to say.
 
+once you've committed your own changes, `git pull --no-rebase` stops with conflicts in the built files (`public/` and `src/worker.js`): that's expected, and the build writes them again. settle any conflict in a file outside those two yourself, then run the build and commit.
+
 then `node tools/build.js`, `node tools/test.js` and `npx wrangler@4 deploy`. the server adds any new table or column to your database itself, on its first request, and your admin code stays where cloudflare keeps it.
+
+once 3.335 or newer has run on your site, don't put a version older than 3.335 back, by cloudflare's rollback or by an older commit: since 3.335 a page sends only what was changed, and an older server clears what isn't sent. if something is wrong, fix it in a newer version. (a site's version is `APP_VER` in `app/js/05x-version-and-names.js`.)
 
 ## limits
 

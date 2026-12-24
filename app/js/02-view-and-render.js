@@ -9,7 +9,12 @@ const TAB_ICON = {
 };
 const baseTabs = () => ME ? ['search', 'garage', 'profile'] : ['search', 'garage'];
 const tabsFor = () => (typeof extraTabs === 'function' && extraTabs()) || baseTabs();   // (extraTabs: a site's own list of tabs, or nothing for the usual ones)
+// a username subdomain shows its own garage and nothing else of the site's: a tab, the "search" row, signing in, another garage, any other page, is a page of
+// the site itself, opened there (search with ?search, which opens on search). the drawing that was asked for here isn't made
+let subGone = false;
+const subPage = () => view === 'search' ? '/?search' : view === 'user' && uView && uView.name ? '/@' + uView.name : view === 'admin' ? '/admin' : '/';
 function render(){
+  if (HOST_USER && !(view === 'user' && uView && uView.name === HOST_USER)) { if (!subGone) { subGone = true; location.assign(SUB_HOME + subPage()); } return; }
   if (view !== 'waitlist') wlDone = false;
   if (view !== 'signup') { invShown = false; invPlaying = false; invN = 0; invRun++; clearTimeout(invPlayT); }
   if (view !== 'signup') wlOpen = false;   // (leaving sign up puts the join waitlist pill back in hiding, so it's tucked away already when you come back)

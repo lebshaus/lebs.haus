@@ -2,6 +2,7 @@
 {
   "name": "garage",
   "main": "src/worker.js",
+  // the worker's own workers.dev address, and a public address for each version of it. both are said: with no routes in this file, a deploy that doesn't say turns workers.dev on
   "workers_dev": true,
   "preview_urls": false,
   "compatibility_date": "2025-09-01",
@@ -11,8 +12,9 @@
     "directory": "./public",
     "binding": "ASSETS",
     // the pages go through the worker first, so each one leaves with its content-security-policy and its scripts' nonce (harden() in the worker).
-    // pictures, fonts, sw.js and the rest are still served straight from here (no worker request spent on them); their headers come from public/_headers
-    "run_worker_first": ["/", "/index.html", "/privacy", "/privacy.html", "/terms", "/terms.html"]
+    // pictures, fonts, sw.js and the rest are still served straight from here (no worker request spent on them); their headers come from public/_headers.
+    // every page of the site's is in this list (404 and about with each address they have), so a username subdomain shows its garage and nothing else of the site's
+    "run_worker_first": ["/", "/index.html", "/privacy", "/privacy.html", "/terms", "/terms.html", "/404*", "/about*"]
   },
   "d1_databases": [
     { "binding": "DB", "database_name": "garage", "database_id": "PUT-YOUR-D1-DATABASE-ID-HERE" }

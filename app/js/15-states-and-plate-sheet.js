@@ -8,6 +8,10 @@ const PROVINCES = [['alberta', 'certificate'], ['british columbia', 'certificate
   ['northwest territories', 'certificate'], ['nova scotia', 'permit'], ['nunavut', 'certificate'], ['ontario', 'permit'], ['prince edward island', 'certificate'], ['quebec', 'certificate'],
   ['saskatchewan', 'certificate'], ['yukon', 'certificate']];
 const PROV = dict(Object.fromEntries(PROVINCES)), isCA = st => !!PROV[String(st || '').toLowerCase()], titleWord = st => PROV[String(st || '').toLowerCase()] || 'title';
+// the place a car's mileage and price are counted in (a province's: km and CAD): its own state, with or without a plate. a dealer's listing with no plate
+// typed and no state is shown on the dealer's first place (see vehCard), so it is counted there too. st, plate: the car's;
+// dlr: a dealer's listing; places: that dealer's own ([state, name]). the card, the editor's mileage, an import's units and the again picker all read it here
+const unitPlace = (st, plate, dlr, places) => String(st || '') || (dlr && !plate ? String(((places || []).find(x => x && x[0]) || [])[0] || '') : '');
 // each one's two-letter postal code, in the same order (usps; canada post for the provinces): typed into the state list, "tx" goes to texas
 const STATE_AB = 'al ak az ar ca co ct de dc fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy'.split(' ');
 const PROV_AB = 'ab bc mb nb nl nt ns nu on pe qc sk yt'.split(' ');

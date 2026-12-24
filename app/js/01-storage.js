@@ -38,8 +38,18 @@ function vOps(){ if (SHOWCASE || !S.meta.owner) return []; const out = [], seen 
   for (const o of OPS_MEM.values()) if (o.owner === S.meta.owner && !seen.has(o.op.q)) { seen.add(o.op.q); out.push(o.op); }
   return out.sort(qCmp); }
 // (an array, not one argument a change: an import can queue tens of thousands, past what a browser takes as arguments to one call)
+// a vehicle's change carries the mark of the last change to its sold price or locked fields this page knows of (srev: the server's, or the mark of this page's own
+// change still waiting that will leave its mark, tagMoves), taken as the change is made, before it's shown here, and never again: the server writes a change to the sold price or the locked
+// fields only while that mark is still the vehicle's (applyOps), so a change made after one the server leaves out is left out too
 function vPushAll(ops){ if (SHOWCASE || !S.meta.owner || !ops.length) return; let held = 0;
-  for (const op of ops) { op.q = qMark(); const rec = {owner: S.meta.owner, op};
+  const cars = new Map(((S.g && S.g.vehicles) || []).map(v => [v.id, {sold_tag: typeof v.sold_tag === 'string' ? v.sold_tag : '', status: v.status}]));
+  for (const op of ops) { op.q = qMark();
+    // (private fields locked on this device name the key they were locked with, by the account's own copy of its recovery key, which changes with the key. a change
+    // made offline is sent whenever this device is back, and a start fresh on another one may have replaced the key by then: the server leaves those fields out)
+    if (op.fields && op.fields.sec && CRY.fit) op.key = CRY.fit;
+    // (two changes to one car in one go: the second names the first, and knows whether the first took it out of sold or into it)
+    if (op.kind === 'vehicle' && op.op !== 'del' && typeof op.srev !== 'string') { const c = cars.get(op.id) || {sold_tag: '', status: 'active'}; op.srev = c.sold_tag; if (tagMoves(op.fields, c)) c.sold_tag = op.q; if (op.fields && 'status' in op.fields) c.status = op.fields.status; cars.set(op.id, c); }
+    const rec = {owner: S.meta.owner, op};
     try { localStorage.setItem(OPS_PRE + op.q, JSON.stringify(rec)); } catch (e) { OPS_MEM.set(op.q, rec); held++; } }
   if (held) toast(OPS_FULL); }
 const vPush = o => vPushAll([o]);
@@ -75,6 +85,9 @@ try {   // (at load nothing may throw: the page's own script hasn't finished)
       if (S.meta.owner) { const sig = o => JSON.stringify(Object.assign({}, o, {q: 0})), have = new Set(vOps().map(sig)); for (const op of was) if (!have.has(sig(op))) { if (typeof op.q !== 'string') op.q = qMark(); if (!put({owner: S.meta.owner, op})) kept.push(op); } }
       if (kept.length) { S.meta.vOps = kept; OLD_LEFT = true; } else delete S.meta.vOps;
       try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+    // (private fields left waiting by a version whose changes named no key: nothing has been asked of the server yet, so the saved copy still has the account's key as
+    // it was when they were locked, and they name that one)
+    { const k = S.meta.me && S.meta.me.dk && S.meta.me.dk.recx; if (k) for (const op of vOps()) if (op.fields && op.fields.sec && !op.key) { op.key = k; put({owner: S.meta.owner, op}); } }
   }
   // (what's waiting, shown on the saved garage too: another tab's changes were waiting but not in the copy it saved, when a different tab saved last. applying one twice
   // changes nothing)

@@ -1,5 +1,5 @@
 // a color's name in the lists: a program's word as its pill, as the card has it
-const hpNameHTML = (x, car) => { const [w, n] = progSplit(x[0], car.n); if (!w) return esc(x[0]); const h = hex6(x[1]), l = h ? lumOf(h) >= .35 : true;
+const hpNameHTML = (x, car) => { const [w, n] = progSplit(x[0], car.n); if (!w) return esc(x[0]); const h = hex6(x[1]), l = h ? pillLight(h) : true;
   return `<span class="hpnm"><span class="ptsp cxxp${l ? '' : ' lt'}" style="background:${esc(h || 'var(--fill)')};color:${l ? '#000' : '#fff'}"><b>${esc(w)}</b></span>${esc(n)}</span>`; };
 // a home page color added with its picker's pill on: kept as "pts maritime blue", the way a car saves it (the name alone goes to the site's named colors)
 const hpWord = (g, nm) => nm && g.flagOn && g.flagOn() ? g.flagWord() + ' ' + nm : nm;
@@ -31,7 +31,7 @@ function homepgHTML(){
     <div class="arow"><button class="chip ${anyX ? '' : 'on'}" data-act="hplist" aria-pressed="${!anyX}">selected colors</button><button class="chip ${anyX ? 'on' : ''}" data-act="hppts" aria-pressed="${anyX}">any exterior color</button></div>
     <ul class="list alist hclist">${car.c === 'pts' ? `<li class="ai"><small>any of the ${PTS.length} exterior colors</small></li>` : cl.map((x, k) => `<li class="ai">${cdot(x[0], x[1])}<span class="t hctap" data-act="hpcx" data-k="${k}" role="button" tabindex="0" aria-expanded="${HP.cx === k}"><b>${hpNameHTML(x, car)}</b><small data-sm="${k}">${hpColorSm(x)}</small></span>${hpPill('c', k, co ? co[k] : null, csh ? csh[k] : null, cbad)}<button class="xdel" data-act="hpdel" data-k="${k}" aria-label="remove ${esc(x[0])}">${XSVG}</button></li>${HP.cx === k ? hpColorSub(car, x, k) : ''}`).join('') || '<li class="ai"><small>no colors</small></li>'}</ul>
     ${anyX ? '' : `${pickHTML('hpp', 'add a color', [], '', '', '', true, progFor(hpName(car), 'paint'), false, hpName(car))}<div class="arow"><button class="chip go" data-act="hpadd">add color</button></div>`}
-    ${showS && showI ? '' : `<div class="pchips onechips hpmore">${showS ? '' : '<button type="button" class="pchip" data-act="hpmore" data-k="s"><span class="chov" data-t="+ accent">+ accent</span></button>'}${showI ? '' : `<button type="button" class="pchip" data-act="hpmore" data-k="i"><span class="chov" data-t="+ ${iw}">+ ${iw}</span></button>`}</div>`}
+    ${showS && showI ? '' : `<div class="pchips onechips hpmore">${showS ? '' : '<button type="button" class="pchip plus" data-act="hpmore" data-k="s"><span class="chov" data-t="+ accent">+ accent</span></button>'}${showI ? '' : `<button type="button" class="pchip plus" data-act="hpmore" data-k="i"><span class="chov" data-t="+ ${iw}">+ ${iw}</span></button>`}</div>`}
   </section>
   ${showS ? `  <section class="card"><h2>${esc(hpName(car))} · accent</h2>
     <p class="hint">the accents this vehicle's cards can come with, by their odds among the ones that go with the color drawn. tap one to say which color it goes with. an accent is one stripe (a 911 r's is two). with none, its cards show no accent.</p>

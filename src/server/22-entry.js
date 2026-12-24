@@ -1,4 +1,43 @@
 const BACKUP_DAYS = 30;
+// a username subdomain (site.json's "subdomains"): name.example.com is @name's garage, the page example.com/@name is, as anyone signed out sees it, and nothing else.
+// its page and title are /@name's, with the site's own /@name as the canonical address; its api is the two things that page asks as a signed-out visitor (/api/me, answered
+// signed out whatever cookie comes, and /api/u/<this name>); every other page goes to the site itself. no cookie is read or set here, and only get and head are answered.
+// a subdomain that can't be a garage (more than one level, a kept name) is not found, www the site itself. every address made here is from site.json's base. answers
+// null for what the site answers the same way on every host (its icons)
+async function userSite(req, env, url, name, shell, titled) {
+  const home = 'https://' + SUB.base, label = url.hostname.toLowerCase().slice(0, -SUB.base.length - 1);
+  if (!name) return label === 'www' ? Response.redirect(home + url.pathname + url.search, 301) : homeLinks(await notFound(env, url), home);
+  if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+  // asked over plain http: the same address over https, made from the checked name and site.json's base (cloudflare sets x-forwarded-proto to the scheme the
+  // visitor used, over anything the visitor sent; a local dev server sends none). a kept or impossible name stays a 404 above, never sent to an address with no certificate
+  if (url.protocol === 'http:' && req.headers.get('x-forwarded-proto') === 'http') return Response.redirect('https://' + name + '.' + SUB.base + url.pathname + url.search, 301);
+  if (/^\/apple-touch-icon(-precomposed)?(-180x180)?\.png$/.test(url.pathname) || url.pathname === '/favicon.ico') return null;
+  const bare = r => { const o = new Response(r.body, r); o.headers.delete('set-cookie'); return o; };
+  if (url.pathname.startsWith('/api/')) {
+    const p = url.pathname.replace(/\/+$/, '');
+    if (p !== '/api/me' && p !== '/api/u/' + name) return err('not found', 404);
+    const h = new Headers(req.headers); h.delete('cookie');
+    try { return bare(await api(new Request(req, { headers: h }), env, url)); }
+    catch (e) { console.error(e && e.stack || e); return err('server error', 500); }
+  }
+  if (url.pathname === '/' || url.pathname === '/index.html') {
+    const page = await shell();
+    let who = null; try { who = await env.DB.prepare('SELECT username FROM users WHERE username = ?').bind(name).first(); } catch (e) {}
+    if (!who || !page.ok) return bare(page);   // (no such garage: the page says so, as /@name does)
+    const at = home + '/@' + who.username;
+    return bare(new HTMLRewriter().on('head', { element(e) { e.append(`<link rel="canonical" href="${at}">`, { html: true }); } }).transform(titled(page, '@' + who.username + ' on ' + SITE_ID.name)));
+  }
+  return Response.redirect(home + url.pathname + url.search, 302);
+}
+// the not found page on a subdomain that is no garage (a kept name, or one a username can't be): its links back (the site's name, top left) go to the site
+// itself, at site.json's base, not to that same address, whose own front page is this page again. still a 404; anywhere else the page is as it was
+const homeLinks = (res, home) => new HTMLRewriter().on('a[href^="/"]', { element(e) { const h = e.getAttribute('href') || '/'; if (!h.startsWith('//')) e.setAttribute('href', home + h); } }).transform(res);
+// the site's own "not found" page, with a 404
+async function notFound(env, url) {
+  const nf = await env.ASSETS.fetch(new Request(new URL('/404.html', url), { method: 'GET' }));
+  return nf.ok ? new Response(nf.body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+    : new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+}
 const worker = {
   // the nightly cloud copy (the cron in wrangler.jsonc): the same backup file, saved into the BACKUPS bucket under its date.
   // the last 30 days' copies are kept and older ones deleted (BACKUP_DAYS); a second run on the same day replaces that day's file. the time and size are kept for admin tools
@@ -29,6 +68,8 @@ const worker = {
     const get = req.method === 'GET' || req.method === 'HEAD';   // (a HEAD asks what a GET would answer, without the page itself: a link checker's HEAD to /@name, /plates, /style or /admin got "not found" where the page is there)
     // the app's page, whatever address it's asked at, marked so the offline copy keeps one of it for all of them (sw.js)
     const shell = async () => { const r = await env.ASSETS.fetch(new Request(new URL('/', url), req)); if (!r.ok) return r; const o = new Response(r.body, r); o.headers.set('x-app', '1'); return o; };
+    // (a username subdomain answers from here: userSite)
+    { const uh = userHost(url.hostname); if (uh !== null) { const r = await userSite(req, env, url, uh, shell, titled); if (r) return r; } }
     if (url.pathname.startsWith('/api/')) {
       try { return await api(req, env, url); }
       catch (e) { console.error(e && e.stack || e); return err('server error', 500); }   // (what went wrong goes to the server's own log, not out in the answer)
@@ -70,13 +111,14 @@ const worker = {
     // a path that's nothing: the site's own "not found" page, with a 404
     // the home page's line under it in a search engine (site.json's "description"): a meta description only, read by search engines; a shared link's
     // preview reads og: tags, which stay the name alone
+    // and the page's own words are kept out of that line: a short description left room, which was filled from the tab bar and the words a screen reader says for moving
+    // a car. the box around them is only on this address (a garage keeps its words) and only with a description to show; display:contents, so nothing is laid out differently
     if ((url.pathname === '/' || url.pathname === '/index.html') && get) { const r = await shell(); const d = SITE_ID.description;
-      return d && r.ok ? new HTMLRewriter().on('head', { element(e) { e.append(`<meta name="description" content="${d.replace(/[&"<>]/g, c => ({'&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;'})[c])}">`, { html: true }); } }).transform(r) : r; }
+      return d && r.ok ? new HTMLRewriter().on('head', { element(e) { e.append(`<meta name="description" content="${d.replace(/[&"<>]/g, c => ({'&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;'})[c])}">`, { html: true }); } })
+        .on('main#main', { element(e) { e.before('<div data-nosnippet style="display:contents">', { html: true }); } }).on('#gripLive', { element(e) { e.after('</div>', { html: true }); } }).transform(r) : r; }
     const res = await env.ASSETS.fetch(req);
     if (res.status !== 404) return res;
-    const nf = await env.ASSETS.fetch(new Request(new URL('/404.html', url), { method: 'GET' }));
-    return nf.ok ? new Response(nf.body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
-      : new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    return notFound(env, url);
   }
 };
 export default worker;

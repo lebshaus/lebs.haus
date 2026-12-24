@@ -4,18 +4,19 @@ function normVeh(x, pend){
   const sc = secOf(x);   // (the four private fields: opened from the locked blob)
   const v = {id: x.id, name: String(x.name || '').toLowerCase(), label: lc(String(x.name || '')),   // (name: lowercase, for every match against lists; label: as it shows, capitals kept where site.json's "lowercase" is false)
     vin: String(sc.vin || '').toUpperCase(), titleNo: String(sc.title || '').toUpperCase(),
-    plate: String(x.plate || '').toUpperCase(), state: String(x.state || '').toLowerCase(), paint: /^#[0-9a-f]{3,8}$/i.test(x.paint || '') ? x.paint : '',
-    interior: /^#[0-9a-f]{3,8}$/i.test(x.interior || '') ? x.interior : '',
+    plate: String(x.plate || '').toUpperCase(), state: String(x.state || '').toLowerCase(), paint: /^#[0-9a-f]{3,8}$/i.test(x.paint || '') ? x.paint : '', paint2: /^#[0-9a-f]{3,8}$/i.test(x.paint || '') ? hex6(x.paint2) : '',   // (a two-tone paint's second color, saved with the car: the bar's and the dot's bottom half)
+    interior: /^#[0-9a-f]{3,8}$/i.test(x.interior || '') ? x.interior : '', interior2: /^#[0-9a-f]{3,8}$/i.test(x.interior || '') ? hex6(x.interior2) : '',   // (a two-tone interior's second color, saved with the car: the dot's right half)
     accent: /^#[0-9a-f]{3,8}$/i.test(x.accent || '') ? x.accent : '', trim: /^#[0-9a-f]{6}$/i.test(x.trim || '') ? x.trim : '', trimName: String(x.trim_name || '').toLowerCase(), wrap: /^#[0-9a-f]{6}$/i.test(x.wrap || '') ? x.wrap : '', wrapName: String(x.wrap_name || '').toLowerCase(),   /* (a wrap: its own color and name over the paint, which stays the car's own, see paintLine) */   /* (the stripes' trim: a second color on their outer edges) */ accentName: String(x.accent_name || '').toLowerCase() || (x.dealer ? '' : (EXT_COLORS.find(c => c[1] === String(x.accent || '').toLowerCase()) || [])[0] || ''), strWord: x.dealer ? /\b911 r$/.test(String(x.name || '').toLowerCase()) : x.accent_kind !== 'accent',   /* (a person's accent says "stripes" unless it's a plain accent; one saved before has no kind and keeps the word) */ interiorName: String(x.interior_name || '').toLowerCase().replace(/\s*[\/&]\s*/g, '/'),   // (two colors are always written "black/cohiba brown", however they were typed or the dealer writes them: "black & cohiba brown", "black / cohiba brown")
       // (the card's color line names a color only when it has a name of its own: an exterior or interior picked from the basic dots isn't written in it. stripes are the exception, above: a person's stripes picked from the dots read by the dot's plain name, "green stripes")   // (a person's second color is stripes now: it reads with the word)
     plateStyle: String(x.plate_style || '').toLowerCase(), paintName: String(x.paint_name || '').toLowerCase(), reg: ISO_RE.test(sc.reg_expires || '') ? sc.reg_expires : null, regTag: /^\d{4}-(0[1-9]|1[0-2])$/.test(x.reg_tag || '') ? x.reg_tag : '', price: cents(x.price),
-    date: ISO_RE.test(x.bought || '') ? x.bought : null, sold: x.status === 'sold', soldOn: ISO_RE.test(x.sold_on || '') ? x.sold_on : null, soldFor: cents(sc.sold_for), order: x.order, raw: x,
+    date: ISO_RE.test(x.bought || '') ? x.bought : null, sold: x.status === 'sold', soldOn: ISO_RE.test(x.sold_on || '') ? x.sold_on : null, soldPub: x.sold_pub != null, soldFor: x.sold_pub != null ? cents(x.sold_pub) : cents(sc.sold_for), order: x.order, raw: x,   /* (soldPub: a sold price its owner made public, the one anyone who sees the car sees; otherwise the owner's own private one, opened from its locked blob) */
+    again: typeof x.again === 'string' ? x.again : '',   // (the earlier entry of the same vehicle in this garage, by its id: 17t-again.js)
     pending: !!(pend && pend.has(x.id))};
   // a person's interior that is one of the basic dots under the dot's own name ("saddle", or no name at all, as saved before) is a plain one: it isn't in the color line ("over ● ...");
   // the opened card lists it with the specs instead, as "interior". one given a name of its own, or a color of its own, stays in the color line
   // ("cxx " before an interior's name is the pill beside it, as "pts " is for the paint: a flagged interior keeps its name in the color line)
   { const w = progSplit(v.interiorName, v.name)[0]; if (w) { v.cxx = true; v.cxxW = w; v.interiorName = progStrip(v.interiorName, v.name); } }   // (any program's word: 14p-programs.js)
-  if (!x.dealer && v.interior && !v.cxx) { const d = [...INT_COLORS, ...EXT_COLORS].find(c => c[1] === v.interior.toLowerCase()); if (d && (!v.interiorName || v.interiorName === d[0])) { v.intBasic = d[0]; v.interiorName = ''; } }
+  if (!x.dealer && v.interior && !v.cxx && !v.interior2) { const d = [...INT_COLORS, ...EXT_COLORS].find(c => c[1] === v.interior.toLowerCase()); if (d && (!v.interiorName || v.interiorName === d[0])) { v.intBasic = d[0]; v.interiorName = ''; } }
   // ("cxx " before the stripes' or accent's name is its pill too, the same way)
   { const w = progSplit(v.accentName, v.name)[0]; if (w) { v.accCxx = true; v.accW = w; v.accentName = progStrip(v.accentName, v.name); } }
   { const w = progSplit(v.paintName, v.name)[0]; if (w) { v.pts = true; v.ptsW = w; v.paintName = progStrip(v.paintName, v.name); } }
@@ -29,13 +30,44 @@ function normVeh(x, pend){
 }
 const ordOf = v => v.order == null || isNaN(+v.order) ? 1e9 : +v.order;
 const sortVeh = a => a.slice().sort((x, y) => ordOf(x) - ordOf(y) || x.name.localeCompare(y.name));
+// a garage's saved order as its page lists it with nothing picked under "sort" (garageHTML): owned and pending vehicles first, then the sold ones in a list of
+// their own, each by its place (sortVeh), then its name as the page compares them (lowercase). the owned list and the sold list are numbered apart (a drag numbers its
+// own list from 1), so a vehicle's place is only ever read within its list, never against the other's. the order the vehicles arrived in from the server decides only
+// between two alike in all of that. vs: the vehicles as saved (S.g.vehicles), returned in that order, the same objects
+const garageOrder = vs => { const s = sortVeh((vs || []).map(x => ({x, order: x.order, name: String(x.name || '').toLowerCase()}))).map(v => v.x); return [...s.filter(x => x.status !== 'sold'), ...s.filter(x => x.status === 'sold')]; };
 
 // changes are applied here right away and queued; flushG sends them and takes the server's copy back
+// whether a change to a vehicle leaves its own mark as the vehicle's sold price mark, by the server's own rule (applyOps): it changes the sold price (this page
+// sends sold_pub with each change it makes to it, public or private), the locked fields or a clear sold price, or the vehicle stops being sold (its public price, if any,
+// goes). the server leaves it only when it writes the change; the page counts on it either way, so its next change names a mark the server has only if this one was written.
+// x: the vehicle as this page has it before the change. a status that isn't sold leaves a mark only on a vehicle that was sold: the editor sent the status with
+// every save, and a save of an unsold car left one, so the same car's locked fields changed next on another device were turned away
+const tagMoves = (f, x) => !!f && ('sold_pub' in f || 'sec' in f || 'sold_for' in f || ('status' in f && f.status !== 'sold' && !!x && x.status === 'sold'));
+// a change's fields as they go over a vehicle: of the specs, and a dealer's listing details, it names only the ones it changes, as on the server. (needs: what the
+// server last said a listing is missing. the change may have just filled it, so it's empty until the server answers)
+const vOver = (x, f) => Object.assign({}, f, f.specs && {specs: Object.assign({}, x.specs, f.specs)}, f.dealer && {dealer: Object.assign({}, x.dealer, {needs: []}, f.dealer)});
+// what a save from the editor sends: only what was changed in it. now: all the editor holds. was: the same as it opened, or as it last saved. it sent everything, so a
+// page left open since before another device's change took that change back with its next save, whatever it was for. what says one thing goes together (a color, its name and
+// its second color; the status and the sold date); each spec and each of a dealer's listing details goes on its own, but its brakes, kept in two parts (a dot's word, or a color
+// of their own), go together. two devices changing the same thing: the last save stands
+const V_SETS = [['name'], ['paint', 'paint_name', 'paint2'], ['accent', 'accent_name', 'accent_kind', 'trim', 'trim_name'], ['wrap', 'wrap_name'], ['interior', 'interior_name', 'interior2'], ['status', 'sold_on'], ['price'], ['bought'], ['reg_tag']];
+function vChanged(now, was){
+  const f = Object.assign({}, now), as = x => JSON.stringify(x == null || x === '' ? null : x), same = (a, b) => as(a) === as(b); if (!was) return f;
+  for (const set of V_SETS) if (set.every(k => same(now[k], was[k]))) for (const k of set) delete f[k];
+  for (const k of ['specs', 'dealer']) if (k in f) { const a = now[k] || {}, b = was[k] || {}, o = {};
+    for (const x of Object.keys(Object.assign({}, b, a))) if (!same(a[x], b[x]) || (/^brakes?$/.test(x) && !(same(a.brake, b.brake) && same(a.brakes, b.brakes)))) o[x] = a[x] == null ? null : a[x];
+    if (Object.keys(o).length) f[k] = o; else delete f[k]; }
+  return f;
+}
 function applyLocal(list, o){
   if (o.kind === 'vehicle') {
     const i = list.findIndex(v => v.id === o.id);
-    if (o.op === 'del') { if (i >= 0) list.splice(i, 1); return; }
-    if (i >= 0) Object.assign(list[i], o.fields); else list.push(Object.assign({id: o.id, status: 'active', items: []}, o.fields));
+    if (o.op === 'del') { if (i >= 0) list.splice(i, 1); for (const x of list) if (x.again === o.id) x.again = null; return; }   // (a vehicle deleted: the entry after it is linked to nothing, as the server does)
+    const moves = tagMoves(o.fields, i >= 0 ? list[i] : null);
+    if (i >= 0) Object.assign(list[i], vOver(list[i], o.fields)); else list.push(Object.assign({id: o.id, status: 'active', items: []}, o.fields));
+    // (the server's rules for a sold price, here too: only a sold vehicle keeps a public price, and a public price takes the place of a clear private one.
+    // a change that leaves its mark leaves it here too, so the next change made here names it)
+    { const x = i >= 0 ? list[i] : list[list.length - 1]; if (x.status !== 'sold') x.sold_pub = null; if (x.sold_pub != null) x.sold_for = null; if (moves && o.q) x.sold_tag = o.q; }
     return;
   }
   for (const v of list) {
@@ -85,12 +117,27 @@ async function flushG(){
     // (an item left out because the garage holds 10,000 in all, the server's ITEMS_ALL, says so, not that its vehicle is full)
     if (j.skipped) { const g = j.skipped.gone | 0, f = j.skipped.full | 0, by = q => sent.find(o => o.q === q), go = g === 1 && by((j.skipped.goneQ || [])[0]), fo = f === 1 && by((j.skipped.fullQ || [])[0]);
       const gn = go ? opName(go) : '', fn = fo ? opName(fo) : '';
+      // (a link to an earlier entry the server refused: the entry changed on another device first (no longer sold, deleted, or another vehicle linked to it). the
+      // vehicles it sends back have the link it kept, so the page shows that one, and says so)
+      const a = j.skipped.again | 0, ao = a === 1 && by((j.skipped.againQ || [])[0]), an = ao ? opName(ao) : '';
+      // (a change to a sold price or the private fields made where the price had since changed (on another device, or a page from before public prices): left out,
+      // and the vehicles sent back have the server's, which the page shows. a price made public over a locked blob this device couldn't lock again: left out too)
+      const sl = j.skipped.stale | 0, so = sl === 1 && by((j.skipped.staleQ || [])[0]), sn = so ? opName(so) : '', lk = j.skipped.lock | 0, lo = lk === 1 && by((j.skipped.lockQ || [])[0]), ln = lo ? opName(lo) : '';
       toast([g ? (gn ? 'a change to ' + gn + ' wasn’t saved: it was deleted on another device' : g === 1 ? 'a change wasn’t saved: it was to something deleted on another device' : g + ' changes weren’t saved: they were to things deleted on another device') : '',
-        f ? (fn ? fn + ' wasn’t added: ' + (fo.kind === 'item' ? (((j.vehicles || []).find(v => v.id === (fo.fields || {}).vehicle) || {items: []}).items || []).length >= 1000 ? 'its vehicle holds 1,000 items' : 'your garage holds 10,000 items' : 'your garage holds 1,000 vehicles') : f === 1 ? '1 wasn’t added: your garage is full' : f + ' weren’t added: your garage is full') : ''].filter(Boolean).join('. ')); }
+        f ? (fn ? fn + ' wasn’t added: ' + (fo.kind === 'item' ? (((j.vehicles || []).find(v => v.id === (fo.fields || {}).vehicle) || {items: []}).items || []).length >= 1000 ? 'its vehicle holds 1,000 items' : 'your garage holds 10,000 items' : 'your garage holds 1,000 vehicles') : f === 1 ? '1 wasn’t added: your garage is full' : f + ' weren’t added: your garage is full') : '',
+        a ? (an ? an + ' wasn’t linked to its earlier entry: that entry changed on another device' : a === 1 ? 'a link to an earlier entry wasn’t saved: that entry changed on another device' : a + ' links to earlier entries weren’t saved: those entries changed on another device') : '',
+        sl ? (sn ? 'the sold price or private fields on ' + sn + ' weren’t saved: they changed elsewhere' : sl === 1 ? 'a sold price or private fields weren’t saved: they changed elsewhere' : sl + ' changes to sold prices or private fields weren’t saved: they changed elsewhere') : '',
+        lk ? (ln ? 'the sold price on ' + ln + ' wasn’t made public: unlock its private fields first' : 'a sold price wasn’t made public: unlock its private fields first') : ''].filter(Boolean).join('. ')); }
     const left = vOps(), list = j.vehicles || [];
     left.forEach(o => applyLocal(list, o));
-    S.g = {user: ME.username, vehicles: list}; await cryDecryptAll();   // (the four private fields opened before anything draws)
-    if (j.user) { const w = ME && ME.waitlist_new, iv = ME && ME.invite; ME = S.meta.me = j.user; if (w !== undefined && ME.waitlist_new === undefined) ME.waitlist_new = w; if (iv !== undefined && ME.invite === undefined) ME.invite = iv; }   // keep the admin's waitlist count
+    S.g = {user: ME.username, vehicles: list};
+    // (who is signed in comes first, and the key this page holds is checked against the account's: one replaced on another device is let go here, before the editor
+    // below sends again what was refused. it was locked with that key again, under the vehicle's new mark, and nothing could ever open it)
+    if (j.user) { const w = ME && ME.waitlist_new, iv = ME && ME.invite; ME = S.meta.me = j.user; if (w !== undefined && ME.waitlist_new === undefined) ME.waitlist_new = w; if (iv !== undefined && ME.invite === undefined) ME.invite = iv; await cryRefit(); }   // keep the admin's waitlist count
+    await cryDecryptAll();   // (the four private fields opened before anything draws)
+    if (j.skipped && j.skipped.again && VED && VED.node && VED.node._agFix) VED.node._agFix();   // (an editor open on a link the server refused: it shows the one kept)
+    // (and on a sold price it refused: the server's, in the box and the pill. the changes it refused, for an editor open on one of their vehicles)
+    if (j.skipped && (j.skipped.stale || j.skipped.lock) && VED && VED.node && VED.node._spFix) VED.node._spFix([...(j.skipped.staleQ || []), ...(j.skipped.lockQ || [])].map(q => sent.find(o => o.q === q)).filter(Boolean));
     gErr = ''; persist(); if (CRY.key) cryMigrate();
     if (left.length) gAgain = true;
   } catch (e) {
@@ -184,6 +231,8 @@ function fitPaint(root){
     if (pd && !cut) { vs._pd = {n: pd, at: pd.nextSibling, in: pd.parentNode}; pd.remove(); }
     else if (!pd && cut && vs._pd && vs._pd.in.isConnected) { const k = vs._pd; k.in.insertBefore(k.n, k.at && k.at.parentNode === k.in ? k.at : null); }
   });
+  // (a line with an again chip and no colors in it, a price and the time owned: one line too. the time owned and items are left out where the chip doesn't fit beside them)
+  (root || document).querySelectorAll('.vs').forEach(vs => { if (!vs.querySelector(':scope > .agp') || vs.querySelector(':scope > .vone')) return; vs.classList.remove('noown'); if (vs.getClientRects().length && vs.scrollWidth > vs.clientWidth + 1) vs.classList.add('noown'); });
   // the invite line under the gate's buttons keeps only its first sentence where both wouldn't fit on one line
   (root || document).querySelectorAll('.gfine').forEach(f => {
     const full = f.dataset.full || (f.dataset.full = f.textContent), i = full.indexOf('. ');
