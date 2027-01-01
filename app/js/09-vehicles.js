@@ -1,3 +1,11 @@
+// a black interior is never in the line under a shut card's name: it is the opened card's interior row, as the plain black dot is. told by its dot, whatever its name ("ebony",
+// "nero", "black/black"): every color in it is black. one with a program's pill stays in the line
+// [estimate] black: a dot with no two channels over 12 apart (havana's are 14, claret's 27) and none over 42, between the lightest black in use (#191c1d, 29) and the darkest interior
+// in the lists that isn't one (truffle brown, 56). a grey lighter than that is black only by its name ("black leather"; not "black cherry", whose dot is red)
+const blackAside = v => { const n = v.interiorName, d = n && !v.cxx ? intDot(v) : [];
+  const blk = h => { const c = hex6(h) ? [1, 3, 5].map(i => parseInt(hex6(h).slice(i, i + 2), 16)) : [0, 255], hi = Math.max(...c); return hi - Math.min(...c) <= 12 && (hi <= 42 || (d.length < 2 && /^black\b/.test(n))); };
+  if (d.length && d.every(blk)) { v.intBasic = n; v.interior = d[0]; v.interiorName = ''; }
+  return v; };
 // server vehicle (dollars) -> what the cards draw (cents)
 function normVeh(x, pend){
   hexWas(x);   // (a basic dot whose color has changed since it was saved reads as today's: see HEX_WAS)
@@ -22,6 +30,7 @@ function normVeh(x, pend){
   { const w = progSplit(v.paintName, v.name)[0]; if (w) { v.pts = true; v.ptsW = w; v.paintName = progStrip(v.paintName, v.name); } }
   // a paint or an interior named with no color of its own ("black nappa leather", from a csv): the basic dot its color word names, for the card (what's saved stays as it is)
   if (v.interiorName && !v.interior) v.interior = colorWord(v.interiorName, INT_COLORS, EXT_COLORS);
+  if (!x.dealer) blackAside(v);
   if (v.paintName && !v.paint) v.paint = colorWord(v.paintName, EXT_COLORS);   // 'pts ' is the pill beside the name, not part of the color's name
   v.parts = (x.items || []).map(i => ({id: i.id, name: String(i.name || '').toLowerCase(), label: lc(String(i.name || '')), price: cents(i.price), date: i.date, ord: i.ord == null ? null : +i.ord, pending: !!(pend && pend.has(i.id))}))
     .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.ord == null ? 1e9 : a.ord) - (b.ord == null ? 1e9 : b.ord));   // (same date: the saved order, then as they came)   // oldest first, newest at the bottom
@@ -84,11 +93,12 @@ function gOp(o){
   persist(); if (!(view === 'garage' && ((VED && vedPatch()) || (IED && iedPatch())))) render(); flushG();   // (an item's open row the same way, iedPatch)   // (a car being edited: only its own card is drawn again, the editor left where it is, see vedPatch)
 }
 // (the color lists' arrow-key walkers sit on the document, one per list. they used to go only at the next key pressed after their editor closed, so an editor
-// opened and shut without typing left its six behind, each holding the whole closed editor: 770 nodes and 280 listeners more for every car edited. now each new one, and
-// every editor closing, takes away those whose list has left the page)
+// opened and shut without typing left its six behind, each holding the whole closed editor: 770 nodes and 280 listeners more for every car edited. now each new
+// editor, before its lists are made, and every editor closing take away those whose list has left the page)
+// (never as each list is added: an editor's lists are made before it is on the page, so each one took away the ones before it, and the arrows worked in its last part alone)
 let WALKS = [];
 function walkPrune(){ WALKS = WALKS.filter(w => w.nl.isConnected || (document.removeEventListener('keydown', w.f), false)); }
-function walkAdd(nl, f){ walkPrune(); WALKS.push({nl, f}); document.addEventListener('keydown', f); }
+function walkAdd(nl, f){ WALKS.push({nl, f}); document.addEventListener('keydown', f); }
 let gBusy = false, gAgain = false;
 // what a log out forgets on this device beyond the saved copy: the locked fields' key kept here, and the admin code if it was typed. also when it is the server
 // that says the sign-in is over (this device signed out from another one, or the sign-in ran out): the key stayed on the device then. called while the name is
@@ -203,7 +213,7 @@ function fitNames(root){
 function fitPaint(root){
   fitNames(root); fitFilt(root); ptsFit();
   // the line under a card's name is one line, always, on a phone and a computer: its colors, then the time owned, then the item count. where it doesn't all fit, things
-  // are left out in this order until it does: an accent shown only where it fits; the words between the colors ("with", "over"); a black interior; the item count; the time owned;
+  // are left out in this order until it does: an accent shown only where it fits; the words between the colors ("with", "over"); the item count; the time owned;
   // the word "stripes"; any accent (its color and name: the bar shows it); an interior of any color; and past that the line is cut at its end (.clip). .cut: a color was left out, so the opened card says the colors in full (.pdup)
   // (and sent the time owned to a second line instead: no card's line does that now)
   // the one line that may still take two: an interior with a program's pill (cxx). once the count and the time have gone and it still doesn't fit, the interior takes the next line as it
@@ -216,7 +226,7 @@ function fitPaint(root){
     if (pl.querySelector('.pover + .ptsname .ptsp')) { for (const step of [() => { if (pl.classList.contains('pfit')) pl.classList.add('noacc'); }, () => { if (vs.querySelector('.vsi')) vs.classList.add('noit'); }, () => { if (vs.querySelector('.vbsep')) vs.classList.add('noown'); }, () => vs.classList.add('two')]) { if (!over()) break; step(); } }
     else {
     const steps = [() => { if (pl.classList.contains('pfit')) pl.classList.add('noacc'); }, () => { if (pl.querySelector('.pwith')) pl.classList.add('nowith'); },
-      () => { if (int && sm.dataset.ib) vs.classList.add('noint'); }, () => { if (vs.querySelector('.vsi')) vs.classList.add('noit'); }, () => { if (vs.querySelector('.vbsep')) vs.classList.add('noown'); },
+      () => { if (vs.querySelector('.vsi')) vs.classList.add('noit'); }, () => { if (vs.querySelector('.vbsep')) vs.classList.add('noown'); },
       () => { if (pl.querySelector('.pstr')) pl.classList.add('nostr'); }, () => { if (pl.querySelector('.pacc')) pl.classList.add('noacc'); }, () => { if (int) vs.classList.add('noint'); }, () => vs.classList.add('clip')];   // (the accent, its color and "with", goes before the interior: the bar shows the stripes)
     for (const step of steps) { if (!over()) break; step(); }
     // (then what was left out early comes back where the later cuts made room: "stripes", the words between the colors, the time owned, the item count)

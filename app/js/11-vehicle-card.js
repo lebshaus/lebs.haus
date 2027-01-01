@@ -126,8 +126,6 @@ function vehCard(v, o){
   // (and whatever else the card has: with no money showing, the color line (the paint or the wrap, its stripes, "over" the interior) is the line under the name, shut or open, and the time owned
   // and the item count come after it where there is room. it was a row of the opened card only, the shut card saying "24 items" and nothing of its colors)
   const paintBeside = !(v.raw && v.raw.dealer) && !!sub && (hp || !v.total) && !!(v.paintName || v.wrap || v.accentName || v.interiorName);   // (a sold vehicle's too: its color line stayed a row of the card, under "owned")
-  // (a black interior is the first thing a shut card's line gives up, see fitPaint: marked here)
-  const intBlk = /^black\b/i.test(String(v.interiorName || '').trim()) && !/[\/&]/.test(v.interiorName) && !v.cxx, ib = intBlk ? ' data-ib="1"' : '';   // (by its name: "black", "black leather"; not a split "black/red", not a flagged one)
   const paintInHead = paintBeside || (!!(v.raw && v.raw.dealer) || (!sub && (hp || !v.total))) && !!(v.paintName || v.wrap || v.accentName || v.interiorName);
   // (PL: a dealer's places, where this card's plate picks between them right under it: the admin on a dealer's saved listings, or, a dealer on their own cars, in place of the plate card with every state)
   const PL = o.places || (o.own && v.raw && v.raw.dealer && ME && ME.dealer && (ME.dealer.places || []).length > 1 ? ME.dealer.places : null);
@@ -160,16 +158,16 @@ function vehCard(v, o){
   const dIntFace = false;   // (a dealer's interior is always the open card's interior row, a cxx one too: never on the closed card's color line)
   const pRow = (v.paintName || v.wrap || v.accent || v.interiorName) && !paintInHead ? `<li class="prow base ppaint">${paintLine(v, dlr)}</li>` : '';
   // (the line under the name is one line and may have left a color out to stay one: the opened card then has the whole color line as its first row, as a card with money showing has. there but not shown (.pdup) until the line says it left something out, .cut)
-  const pDup = !dlr && paintInHead && !!v.interiorName && !!(v.paintName || v.wrap || v.accentName) ? `<ul class="list parts pdup"><li class="prow base ppaint">${paintLine(v)}</li></ul>` : '';
+  const pDup = !dlr && paintInHead && !!(v.interiorName || v.accentName) && !!(v.paintName || v.wrap || v.accentName) ? `<ul class="list parts pdup"><li class="prow base ppaint">${paintLine(v)}</li></ul>` : '';
   return `<section class="card veh ${dlr ? 'dlrc' : ''} ${open ? 'open' : ''} ${v.pending ? 'pending' : ''} ${SHOW_INTERIOR && v.interior ? 'has-int' : ''} ${o.grip ? 'gripped' : ''}${ageDates[key] ? ' dates' : ''}${o.site ? ' solid' + (hex6(v.paint) && lumOf(hex6(v.paint)) < .35 ? ' dk' : '') : ''}" ${o.site && v.paint ? `style="--sc:${esc(v.paint)}"` : ''} data-id="${esc(v.id)}">
     ${o.grip ? `<span class="grip" role="button" tabindex="${dragMode() ? 0 : -1}"${dragMode() ? '' : ' aria-hidden="true"'} aria-pressed="false" aria-describedby="gripHelp" aria-label="move ${esc(v.name || 'vehicle')}"><i></i><i></i><i></i></span>` : ''}
     <i class="paint ${(p2 ? p2.some(paleBar) : paleBar(bv.paint)) ? 'pw' : ''}${p2 ? ' two' : ''} ${RS40(v) ? 'acc acc40' : v.accent ? (v.stripes || String(v.name || '').trim().toLowerCase() === '2016 porsche 911 r' ? 'acc acc2' : /\bgt3 rs\b/.test(v.name) ? 'acc accb' : 'acc') + (v.trim ? ' trm' : '') : ''}" style="${p2 ? '--pc:' + p2[0] + ';--pc2:' + p2[1] : bv.paint ? '--pc:' + bv.paint + ';background:' + bv.paint : ''}${RS40(v) ? ';--ac:' + RS40C(PTS, 'gt silver metallic') + ';--ac2:' + RS40C(P911, 'guards red') : v.accent ? ';--ac:' + v.accent + (v.trim ? ';--tr:' + v.trim : '') : ''}"></i>${SHOW_INTERIOR && v.interior ? `<i class="intr" style="background:${v.interior}"></i>` : ''}
     <button class="vhead ${canOpen ? '' : 'still'}" ${o.fix ? `data-act="dfix" data-car="${esc(v.id)}"` : canOpen ? `data-act="veh" data-k="${esc(key)}"` : 'tabindex="-1"'}>
       <span class="vmid">${(() => {
           return `<b class="vn">${o.site ? '' : esc(v.label || v.name)}</b>`; })()}<span class="cps"> · </span>
-        <span class="vs">${dlr ? (v.paintName || v.wrap || v.accentName || dIntFace ? `<small class="vpaint">${paintLine(dIntFace ? v : {...v, interior: '', interiorName: ''}, dlr)}</small>` : '') + (dlr.pending && !dlr.sold ? '<span class="dpendp"><b>pending</b></span>' : '') : hp || !v.total ? '' : `<span class="vc">${fmtP(v.total, CA)}</span>`}${dlr ? '' : sub ? `${hp || !v.total ? '' : '<span class="cps"> · </span>'}${paintBeside ? `<small class="vpaint vbes vone"${ib}>${paintLine(v)}</small><small class="vbsep" aria-hidden="true">·</small>` : ''}<small${paintBeside && !subOwn ? ' class="vsi"' : ''}>${paintBeside && subOwn && subItems ? `${subOwn}<span class="vsi"> · ${subItems}</span>` : sub}</small>`
+        <span class="vs">${dlr ? (v.paintName || v.wrap || v.accentName || dIntFace ? `<small class="vpaint">${paintLine(dIntFace ? v : {...v, interior: '', interiorName: ''}, dlr)}</small>` : '') + (dlr.pending && !dlr.sold ? '<span class="dpendp"><b>pending</b></span>' : '') : hp || !v.total ? '' : `<span class="vc">${fmtP(v.total, CA)}</span>`}${dlr ? '' : sub ? `${hp || !v.total ? '' : '<span class="cps"> · </span>'}${paintBeside ? `<small class="vpaint vbes vone">${paintLine(v)}</small><small class="vbsep" aria-hidden="true">·</small>` : ''}<small${paintBeside && !subOwn ? ' class="vsi"' : ''}>${paintBeside && subOwn && subItems ? `${subOwn}<span class="vsi"> · ${subItems}</span>` : sub}</small>`
           // nothing else to show under the name (no money, time owned or items): the paint name goes there, with its dot
-          : !dlr && (hp || !v.total) && (v.paintName || v.wrap || v.accentName || v.interiorName) ? `<small class="vpaint vone"${ib}>${paintLine(v)}</small>` : ''}${agChip(v, o, dlr)}</span></span>
+          : !dlr && (hp || !v.total) && (v.paintName || v.wrap || v.accentName || v.interiorName) ? `<small class="vpaint vone">${paintLine(v)}</small>` : ''}${agChip(v, o, dlr)}</span></span>
       ${PL && !plated ? `<span class="dplat" data-act="dplate" data-k="${esc(key)}" role="button" tabindex="0"${v.state ? ' aria-label="location: ' + esc(placeName) + '"' : ''}>${esc(placeName || 'select location')}</span>`   // (no plate to press: the place's name stands where the plate would, or "select location" while the car has none, and opens the dealer's places as the plate does)
         : (PL && placeName ? `<span class="dplcur ${dplOpen === key ? 'on' : ''}">${esc(placeName)}</span>` : '') + plateHTML(v, o.own && !PL, PL ? key : '')}
     </button>
@@ -228,7 +226,7 @@ const P911 = [['black', '#080808'], ['arctic silver metallic', '#dce2f0'], ['gt 
   ['basalt black metallic', '#35332f'], ['meteor grey metallic', '#a6a8a8'], ['slate grey metallic', '#75899b'], ['guards red', '#df021b'],
   ['atlas grey metallic', '#62656f'], ['midnight blue metallic', '#123d6a'], ['speed yellow', '#ffdd52'], ['cobalt blue metallic', '#2c56bc'],
   ['paint to sample metallic', ''], ['lapis blue metallic', '#2c5ea8'], ['paint to sample non-metallic', ''], ['macadamia metallic', '#493322'],
-  ['carmona red metallic', '#713d4a'], ['creme white', '#e8eade'], ['ruby red metallic', '#8f000c'], ['dark olive metallic', '#3e493f'],
+  ['carmona red metallic', '#713d4a'], ['creme white', '#e8eade'], ['ruby red metallic', '#8c1b2e'], ['dark olive metallic', '#3e493f'],
   ['aqua blue metallic', '#214fbd'], ['forest green metallic', '#29522b'], ['porsche racing green metallic', '#2e695c'], ['dark teal metallic', '#1d5162'],
   ['malachite green metallic', '#518080'], ['nordic gold metallic', '#c36513']];
 // colors a car never comes in, by its name: a 911 s/t is never shore blue metallic, a 911 r never plain white. the home page page won't add it to
@@ -265,7 +263,7 @@ const HC_FULL = {'bmw f650gs': ['silver', '19"/17" spoke', '652cc single-cylinde
 function hcFull(v){
   const f = HC_FULL[String(v.name || '').replace(/^\d{4}(?: – \d{4})? /, '')]; if (!f) return {};
   const hx = n => (EXT_COLORS.find(x => x[0] === n) || [0, ''])[1];
-  return {fullData: {raw: {specs: {wheel: [hx(f[0]), f[1]], brake: [hx('charcoal'), 'brembo'], engine: f[2], transmission: f[3]}}, ...(v.interiorName ? {} : {interior: (INT_COLORS.find(x => x[0] === 'black') || [0, '#111111'])[1], intBasic: 'black'})}};
+  return {fullData: {raw: {specs: {wheel: [hx(f[0]), f[1]], brake: [hx('charcoal'), 'brembo'], engine: f[2], transmission: f[3]}}, ...(v.interiorName || v.intBasic ? {} : {interior: (INT_COLORS.find(x => x[0] === 'black') || [0, '#111111'])[1], intBasic: 'black'})}};
 }
 // (the details put on the card's vehicle, or taken off again: the shut card is the same either way)
 function hcFullSet(v, on){
@@ -353,7 +351,7 @@ function hcMake(c, key){
   // color is on the list twice); one that names none goes with any
   const gi = x => !x[2] || (!!pick && x[2] === pick[0] && (!x[3] || (pick[2] === x[3] && pick[3] === x[4])));
   const inr = Array.isArray(c.i) && c.i.some(gi) ? hcPickW(c.i, c.io, gi) : null;
-  return progCard({key, hn: c.n, sample: true, name: `${yr(ys[0], ys[1])} ${name}`, paint: col[1], paintName: col[0], ...(stripe ? {accent: stripe[1], accentName: stripe[0], stripes: HC_TWO.test(c.n), ...(c.sd ? {accFit: true} : {})} : {}), ...(inr ? {interior: inr[1], interiorName: inr[0]} : {}), plate: sampleFor(l), state: st, plateStyle: l});   // (progCard: a program's word in a color's name is its pill)
+  return blackAside(progCard({key, hn: c.n, sample: true, name: `${yr(ys[0], ys[1])} ${name}`, paint: col[1], paintName: col[0], ...(stripe ? {accent: stripe[1], accentName: stripe[0], stripes: HC_TWO.test(c.n), ...(c.sd ? {accFit: true} : {})} : {}), ...(inr ? {interior: inr[1], interiorName: inr[0]} : {}), plate: sampleFor(l), state: st, plateStyle: l}));   // (progCard: a program's word in a color's name is its pill)
 }
 // (a name with "cabriolet" in it may say "cab" instead, where that keeps it on one line)
 const hcItem = (c, i) => ({c, key: hcThird(c) ? 'third' : 'hc' + i, make: () => hcMake(c, hcThird(c) ? 'third' : 'hc' + i), ...(/cabriolet/.test(c.n) ? {short: t => t.replace('cabriolet', 'cab')} : {})});

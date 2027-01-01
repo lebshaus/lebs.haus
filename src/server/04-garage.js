@@ -33,15 +33,16 @@ async function garageOf(db, userId, opts) {
   });
 }
 // search's numbers for a list of public accounts in two reads, however many accounts: each one's count of current vehicles and, where its prices show, their total
-// in cents (prices and items). the rules are garageOf's for a visitor (never a sold car; a dealer's car only once it has what a listing needs; no items where they're
+// in cents (prices and items; 0 unless more than half of those vehicles have a purchase price, as on the garage's own page: allIn). the rules are garageOf's for a visitor (never a sold car; a dealer's car only once it has what a listing needs; no items where they're
 // hidden). a read per account was two queries each: a full list of 20 came to the 50 queries one request may make on the free plan
 async function garageSums(db, users) {
-  const out = new Map(users.map(u => [u.id, { vehicles: 0, cents: 0 }])); if (!users.length) return out;
+  const out = new Map(users.map(u => [u.id, { vehicles: 0, priced: 0, cents: 0 }])); if (!users.length) return out;
   const marks = a => a.map(() => '?').join(','), ids = users.map(u => u.id), by = new Map(users.map(u => [u.id, u])), kept = new Set();
   const vs = (await db.prepare(`SELECT * FROM vehicles WHERE user_id IN (${marks(ids)})`).bind(...ids).all()).results;
   for (const v of vs) { const u = by.get(v.user_id); if (v.status === 'sold' || (isDealer(u) && dealerNeeds(v).length)) continue;
-    const o = out.get(v.user_id); o.vehicles++; o.cents += Math.round((v.price || 0) * 100); kept.add(v.id); }
-  const want = users.filter(u => !u.hide_prices && !u.hide_items && !isDealer(u)).map(u => u.id);   // (items only count toward a total that will be shown)
+    const o = out.get(v.user_id); o.vehicles++; if (v.price > 0) o.priced++; o.cents += Math.round((v.price || 0) * 100); kept.add(v.id); }
+  for (const o of out.values()) if (o.priced * 2 <= o.vehicles) o.cents = 0;
+  const want = users.filter(u => !u.hide_prices && !u.hide_items && !isDealer(u) && out.get(u.id).cents).map(u => u.id);   // (items only count toward a total that will be shown)
   if (want.length) for (const i of (await db.prepare(`SELECT vehicle_id, user_id, price FROM items WHERE user_id IN (${marks(want)})`).bind(...want).all()).results)
     if (kept.has(i.vehicle_id)) out.get(i.user_id).cents += Math.round((i.price || 0) * 100);
   return out;

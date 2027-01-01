@@ -16,6 +16,10 @@ const HOUSE_DOT = (() => { const n = NAME_CH, d = n.indexOf('.'); return d > 0 &
 const eggInk = h => eggLum(h) > .45 ? '#1c1b19' : '#fff';
 const eggHousePool = () => eggHouses || (eggHouses = Object.values(HOUSE_PAL).flat());   // (the house palette, HOUSE_PAL: the waitlist's dots)
 let eggHouses = null;
+// the gable's color and the roof's behind it, from the palette, for a name that becomes one color: each is clearly another color than the name's, and the roof than the
+// gable. apart in hue, and at least as far apart as a street house's door is from its wall (cdist)
+const eggRoofs = one => { const pool = eggHousePool(), far = (a, b, deg) => eggHueGap(a, b) >= deg && cdist(a, b) > 60, gable = gpick(pool.filter(h => far(h, one, 30)));
+  return [gable, gpick(pool.filter(h => far(h, one, 25) && far(h, gable, 60)))]; };
 function selColors(){
   const n = NAME_CH.length, out = [], lum = eggLum, hue = eggHue, pool = eggHousePool();
   for (let i = 0; i < n; i++) {
@@ -29,31 +33,18 @@ function selColors(){
   let st = document.getElementById('selcss'); if (!st) { st = document.createElement('style'); st.id = 'selcss'; document.head.appendChild(st); }
   selOut = out;
   st.textContent = out.map((c, i) => `.bmark .c${i}::selection{background:${c};color:${eggInk(c)}}`).join('\n');
-  // the roof gets one more color of its own, from the house palette, one that isn't too close to the 'lebs' blocks under it
-  let roof = '#a64';
-  for (let t = 0; t < 2000; t++) {
-    const h = gpick(pool);
-    if (out.slice(0, Math.max(1, HOUSE_DOT)).some(c => Math.min(Math.abs(hue(h) - hue(c)), 360 - Math.abs(hue(h) - hue(c))) < 30)) continue;
-    roof = h; break;
-  }
-  // the wall behind it from the house palette too, clearly different from the roof and from the '.haus' blocks under it
-  let wall = '#476';
-  for (let t = 0; t < 2000; t++) {
-    const h = gpick(pool);
-    if ([roof, ...out.slice(Math.max(1, HOUSE_DOT))].some(c => Math.min(Math.abs(hue(h) - hue(c)), 360 - Math.abs(hue(h) - hue(c))) < (c === roof ? 60 : 25))) continue;
-    wall = h; break;
-  }
+  const [roof, wall] = eggRoofs(out[Math.max(0, HOUSE_DOT)]);   // (against the dot's color: the one the whole name becomes, see eggWipe)
   document.documentElement.style.setProperty('--roof', roof);
   document.documentElement.style.setProperty('--wallc', wall);
 }
-/* easter egg: highlight the whole wordmark and a house appears on top of it. a roof (a triangle as wide as the
+/* easter egg: highlight the whole wordmark (on a touch screen, hold a finger on it) and a house appears on top of it. a roof (a triangle as wide as the
    'lebs' blocks) and, behind it, a navy wall running from the roof's middle to the end of the last s */
 /* the full order, counted from the moment the whole wordmark is highlighted (and the mouse or finger has let go):
      0       one letter's color spreads to both ends (1s), as the gable and roof take their colors (1s)
      0.5s   the roof and wall fade in (1s), and each letter's color settles in under the highlight
      0.7s   the search box fades to dark grey with white @ and text (1s)
-     2.5s   the highlight lets go and the cursor lands in the search box
-   it all lets go when you leave the box (or click anywhere before the cursor lands) */
+     2.5s   the highlight lets go and the cursor lands in the search box (not when a finger started it: a phone's keyboard would come up over what's under the box)
+   it all lets go when you leave the box (or press anywhere else while the cursor isn't in it) */
 let selOut = [], houseLock = false, houseT = 0, ptrDown = false, houseSeq = [], houseKeep = null, houseGen = 0;
 // while it is held (eggHeld, a site's own extra) the colorful house stays, even after clicking away or switching tabs
 const eggKept = () => typeof eggHeld === 'function' && eggHeld();   // (a site's own extra can hold the egg where it is: none here, so it never is)
@@ -99,7 +90,7 @@ function fitBrand(){
   const over = v.getBoundingClientRect().right - br.getBoundingClientRect().right;
   if (over > 0) bw.style.left = -Math.ceil(over) + 'px';
 }
-addEventListener('resize', () => { if (garden) { gardenPlant(); gardenLayout(); } if (view === 'search') { fitBrand(); if (!houseKeep) baseHouse(); else { const br = document.querySelector('.srch .brand'); if (br) placeHouse(br, houseKeep); } } });
+addEventListener('resize', () => { if (view === 'search') { fitBrand(); if (!houseKeep) baseHouse(); else { const br = document.querySelector('.srch .brand'); if (br) placeHouse(br, houseKeep); } } if (garden) { gardenPlant(); gardenLayout(); } });   // (the street last: its houses take the logo's own roof, as it is by then)
 try { document.fonts.ready.then(() => { if (view === 'search') baseHouse(); }); } catch (e) {}
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (view === 'search') baseHouse(); }); } catch (e) {}   // (light ↔ dark: the logo switches with the theme)
 // after a redraw of the search page: put the kept house straight back (no fade)
@@ -160,14 +151,14 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const cdist = (a, b) => { const p = x => [1, 3, 5].map(i => parseInt(hex6(x).slice(i, i + 2), 16)); const [x, y] = [p(a), p(b)]; return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 const pale = c => lumOf(hex6(c)) > .55;
 let houseN = 0;
-function houseSVG(w, h, m, n){
-  const wall = pick(H_WALLS), roof = pick(H_ROOFS), R = m.roofH, L = Math.random() < .5;   // (the roof exactly as tall as the logo's, measured from it)
+function houseSVG(w, h, m, n, wall, one){   // (one: every house the same but for its colors, see gardenPlant: the gable on the left, as the logo's, the door under it)
+  const roofs = H_ROOFS.filter(c => cdist(c, wall) > 60), roof = pick(roofs), R = m.roofH, L = one || Math.random() < .5;   // (the roof exactly as tall as the logo's, measured from it, and never a color like its wall's)
   // the roof: a gable across the whole house, or the logo's (a gable at one end, flat to the other)
   const gw = Math.min(w, m.gableW), rt = R - m.flatH;   // (the logo's own peak width and flat roof's height, measured)
   // (every roof piece runs on below the eaves, under the wall, by as much as the logo's roof runs under its block: where two
   // shapes only meet, the screen blends both edges with the page behind and a faint line shows between them)
   const B2 = R + m.lap;
-  const roofS = w < gw + h * .5
+  const roofS = (one ? w <= gw : w < gw + h * .5)   // (too short for a flat part that reads as one)
     ? `<polygon points="0,${R} ${w / 2},0 ${w},${R} ${w},${B2} 0,${B2}" fill="${roof}"/>`
     : (() => {   // (the logo's roof: the flat part, the gable's emboss on it (sideways, away from the gable: see .bsh), then the gable in front)
         const rx = L ? gw / 2 : 0, rw = w - gw / 2, pts = L ? `0,${R} ${gw / 2},0 ${gw},${R} ${gw},${B2} 0,${B2}` : `${w - gw},${R} ${w - gw / 2},0 ${w},${R} ${w},${B2} ${w - gw},${B2}`;
@@ -175,16 +166,15 @@ function houseSVG(w, h, m, n){
         return `<rect x="${rx}" y="${rt}" width="${rw}" height="${B2 - rt}" fill="${roof}"/>` +
           `<clipPath id="${id}c"><rect x="${rx}" y="${rt}" width="${rw}" height="${B2 - rt}"/></clipPath><filter id="${id}f" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${(4 * es).toFixed(3)}"/></filter>` +
           `<g class="hemb" clip-path="url(#${id}c)"><polygon points="${pts}" fill="#000" opacity="${houseEm(roof)}" filter="url(#${id}f)" transform="translate(${((L ? 3 : -3) * es).toFixed(3)},0)"/></g>` +
-          `<polygon points="${pts}" fill="${pick(H_ROOFS.filter(c => c !== roof))}"/>`; })();
-  const dLeft = Math.random() < .5, pad = Math.round(h * .22);
+          `<polygon points="${pts}" fill="${pick(roofs.filter(c => c !== roof))}"/>`; })();
+  const dLeft = one || Math.random() < .5, pad = Math.round(h * .22);
   // the door: a plain one, exactly half as tall as the wall, in one of the roof colors
-  const dh = h / 2, dw = Math.round(dh * .62), door = pick(H_ROOFS.filter(c => cdist(c, wall) > 60));
+  const dh = h / 2, dw = Math.round(dh * .62), door = pick(roofs);
   const dx = dLeft ? pad : w - pad - dw, nx = dLeft ? (dx + dw + w) / 2 : dx / 2;   // (the digit centered in the wall beside the door)
   const ink = pale(wall) ? '#33302e' : '#fff';
   return `<svg viewBox="0 0 ${w} ${R + h}" width="${w}" height="${R + h}">${roofS}<rect x="0" y="${R}" width="${w}" height="${h}" fill="${wall}"/>` +
     `<rect x="${dx}" y="${R + h - dh}" width="${dw}" height="${dh}" fill="${door}"/>` +
-    ((n, id) => `<filter id="${id}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="0"/></filter>` +
-      `<text class="hnum" data-n="${n}" data-f="${id}" fill="${ink}" stroke="${ink}" stroke-width="0" stroke-linejoin="round" x="${nx}" y="${R + m.base}" text-anchor="middle" font-family="${esc(m.family)}" font-weight="${m.weight}" font-size="${m.size}">${n}</text></svg>`)(n, 'hn' + (++houseN));
+    `<text class="hnum" fill="${ink}" x="${nx}" y="${R + m.base}" text-anchor="middle" font-family="${esc(m.family)}" font-weight="${m.weight}" font-size="${m.size}">${n}</text></svg>`;
 }
 // the wordmark's type: its font, where its baseline sits in the block, and how tall its small letters are
 function brandType(mk){
@@ -200,23 +190,29 @@ function brandType(mk){
   const roofH = f && f.height ? hr.top - f.top : hh, flatH = g && g.height ? hr.top - g.top : hh * .8386, gableW = f && f.width ? f.width : hh * 1.653;
   return {roofH, flatH, gableW, lap, ctx: c, family: cs.fontFamily, weight: cs.fontWeight, size: parseFloat(cs.fontSize), base, xh: c.measureText('x').actualBoundingBoxAscent || parseFloat(cs.fontSize) * .5};
 }
+// a site's own extras can have a part in the street: numbers that always have a house (streetMust), where those stand when they don't all fit beside the wordmark
+// (streetRow: a phone has no street otherwise), and what to do once it's drawn (streetExtra)
+const streetNeeds = () => typeof streetMust === 'function' ? streetMust() : [];
 function gardenPlant(){
   const g = document.getElementById('garden'), mk = document.querySelector('.srch .bmark'), v = document.querySelector('.srch .bver');
   if (!g || !garden || !mk) return;
+  const must = streetNeeds();
   const W = document.documentElement.clientWidth, r = mk.getBoundingClientRect(), vr = v ? v.getBoundingClientRect() : r;
+  const one = () => garden.low || !DESK();   // (on a touch screen, and in a row anywhere, the houses are one size and one drawing, in clearly different colors, and their numbers go up from left to right: none is more than another)
   const h = r.height, gap = Math.max(6, Math.round(h * .25));   // (the wall: exactly the logo block's height, not rounded)
   const ex0 = r.left - gap, ex1 = Math.max(r.right, vr.right) + gap, spans = [[10, ex0], [ex1, W - 10]].filter(([a, b]) => b > a);
   // how many fit at most, then any number from one up to that; placed at random, never overlapping
   const fit = Math.max(1, spans.reduce((t, [a, b]) => t + Math.floor((b - a + gap) / (h * 1.35 + gap)), 0));
-  // at least three (fewer only on a screen with no room for three), up to as many as fit
-  if (!garden.n) garden.n = gardenRand(Math.min(3, fit), fit);
+  // at least three, and at least one for every number that must be there (fewer only on a screen with no room for them), up to as many as fit. picked again once a window
+  // that was too narrow for those is wide enough
+  const least = Math.max(1, must.length); if (!(garden.n >= least)) garden.n = gardenRand(Math.min(Math.max(3, least), fit), fit);
   // the street's houses (kept): a third of them a plain gable and two thirds the logo's roof, counted out exactly (a third of the street, rounded) and
   // shuffled, so the share is the same on every street. picking each at random gave fewer logo houses than that: a long house was the one left out when the
   // room ran out (12 streets measured: 56% logo). a plain gable is exactly the logo's own: as wide as the logo's gable, measured, so the triangle is
   // the same one. a logo house's width is at random, but always with room for its door and its digit side by side
   const kinds = n => { const m = brandType(mk), min = Math.ceil(h * .22 + m.size * .7 + m.size * .62 * 1.8), ks = Array.from({length: n}, (_, i) => i < Math.round(n / 3) ? 'gable' : 'logo');
     for (let i = ks.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ks[i], ks[j]] = [ks[j], ks[i]]; }
-    garden.ws = ks.map(k => k === 'gable' ? m.gableW : Math.max(min, Math.round(h * (2.3 + Math.random() * .8)))); garden.svgs = null; };
+    garden.ws = ks.map(k => !DESK() ? Math.max(min, Math.round(h * 2.7)) : k === 'gable' ? m.gableW : Math.max(min, Math.round(h * (2.3 + Math.random() * .8)))); garden.svgs = null; };   // (2.7: the middle of a logo house's widths)
   // every house of the street placed, or none: a street that doesn't fit (a narrower window) is counted out again one house shorter
   const place = () => { const out = [];
     for (let j = 0, tries = 0; j < garden.ws.length && tries < 2000; tries++) {
@@ -226,26 +222,37 @@ function gardenPlant(){
       if (out.every(o => x + w + gap <= o.x || o.x + o.w + gap <= x)) { out.push({x: Math.round(x), w, j}); j++; }
     }
     return out.length === garden.ws.length ? out : null; };
-  if (!garden.ws || garden.ws.length > garden.n) kinds(garden.n);
-  let placed = place();
-  while (!placed && garden.ws.length > 1) { kinds(garden.ws.length - 1); placed = place(); }
+  const row = garden.low && [garden.ws, garden.svgs, garden.nums]; let placed = null;
+  if (fit >= least) {
+    if (!garden.ws || garden.low || garden.ws.length > garden.n) kinds(garden.n);
+    placed = place();
+    while (!placed && garden.ws.length > least) { kinds(garden.ws.length - 1); placed = place(); }
+    for (let t = 0; t < 9 && !placed && must.length; t++) { kinds(least); placed = place(); }   // (as few as there may be: a few more tries, their widths being at random)
+  }
+  if (!placed && row) [garden.ws, garden.svgs, garden.nums] = row;   // (still no room beside the wordmark: the row is kept as it was drawn, so its colors don't change with every step of a window's edge)
+  garden.low = 0; if (!placed && must.length) placed = streetRow(must.length, h);   // (low: how far under the search bar the row's foot is)
   placed = (placed || []).sort((a, b) => a.x - b.x);
-  if (!garden.svgs || garden.h !== h) { const m = brandType(mk); // their digits: always one of 1 to 3, one of 5 or 6 and one of 7 to 9, the rest any of 1 to 9, all shuffled along the street
-    const d = [pick([1, 2, 3]), pick([5, 6]), pick([7, 8, 9])]; while (d.length < garden.ws.length) d.push(gardenRand(1, 9));
+  if (!garden.svgs || garden.h !== h) { const m = brandType(mk); // their digits: the ones that must be there, then the rest of 1 to 9 (none twice until all of them are up), shuffled along the street
+    const rest = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(x => !must.includes(x)).sort(() => Math.random() - .5), d = garden.ws.map((_, i) => i < must.length ? must[i] : rest[(i - must.length) % rest.length]);
     for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
-    garden.svgs = garden.ws.map((w, j) => houseSVG(w, h, m, d[j])); garden.h = h; }   // (each house's drawing kept with its own width, j, wherever it's placed)
+    let walls = [...H_WALLS].sort(() => Math.random() - .5);   // (no two houses of a street the same color)
+    if (one()) walls = [...new Set([...walls.reduce((o, c) => o.every(x => cdist(x, c) > 110) ? [...o, c] : o, []), ...walls])];   // (first the ones clearly unlike each other: two reds, two blues, two greens are closer than 110)
+    garden.svgs = garden.ws.map((w, j) => houseSVG(w, h, m, '{n}', walls[j % walls.length], one())); garden.nums = d; garden.h = h; }   // (each house's drawing kept with its own width, j, wherever it's placed)
+  const nums = placed.map(o => garden.nums[o.j]); if (one()) nums.sort((a, b) => a - b);   // (each house has its own number)
   g.style.setProperty('--hh', Math.ceil(h * 2) + 'px');
-  g.querySelector('.gstems').innerHTML = placed.map((o, i) => `<i class="ghouse" style="left:${o.x}px;--gd:${(Math.random() * .4).toFixed(2)}s">${garden.svgs[o.j]}</i>`).join('');
+  g.querySelector('.gstems').innerHTML = placed.map((o, i) => `<i class="ghouse" data-n="${nums[i]}" style="left:${o.x}px;--gd:${(Math.random() * .4).toFixed(2)}s">${garden.svgs[o.j].replace('{n}', nums[i])}</i>`).join('');
+  if (typeof streetExtra === 'function') streetExtra(g);
 }
-// the horizon, the page's height and whether the garden shows, from where the wordmark is right now
+// the horizon, and how much of the street shows, from where the wordmark and the search bar are right now. on another page it's gone with the search page, and there again
+// with it, at once. a search: the bar sweeps the street away with the wordmark as it rises, and uncovers both as it comes back down (.away: the street ends at the bar's top edge, and
+// the bar's curtain is over it. a row under the bar has nothing sweeping it: it rides along with the bar and fades)
 function gardenLayout(){
-  const g = document.getElementById('garden'); if (!g) return;
-  const mk = view === 'search' ? document.querySelector('.srch .bmark') : null, s = mk && mk.closest('.srch');
-  const show = !!(mk && garden && !s.classList.contains('has'));
-  g.classList.toggle('away', !show); document.body.classList.toggle('gardening', !!garden && view === 'search');
-  if (!mk) return;
-  g.style.setProperty('--hz', (mk.getBoundingClientRect().bottom + scrollY) + 'px');
-  g.style.height = Math.max(document.documentElement.scrollHeight, innerHeight) + 'px';
+  const g = document.getElementById('garden'), s = document.querySelector('.srch'), on = !!s; if (!g) return;
+  if (g.hidden === on) { g.hidden = !on; ['in', 'fadein'].forEach(c => g.classList.toggle(c, on && s.classList.contains(c))); }   // (a start screen that builds its logo again, for someone signed out, or fades in after someone's garage: the street comes in with it)
+  document.body.classList.toggle('gardening', on && !!garden); if (!on || !garden) return;
+  const b = document.getElementById('sf').getBoundingClientRect(), up = s.matches(garden.low ? '.has' : '.has,.rise');
+  g.classList.toggle('away', up); g.style.height = (up && !garden.low ? b.top + scrollY : document.body.getBoundingClientRect().height) + 'px';   // (otherwise as tall as the page is without it: measured with it in, it held the page as long as a search had made it, and a computer's scroll bar stayed)
+  g.style.setProperty('--hz', (garden.low ? b.bottom + garden.low : s.querySelector('.bmark').getBoundingClientRect().bottom) + scrollY + 'px');
 }
 function gardenLoop(){ cancelAnimationFrame(gardenRaf); const tick = now => { if (!garden) return; gardenLayout(); gardenRaf = requestAnimationFrame(tick); }; gardenRaf = requestAnimationFrame(tick); }
 // in: the sky and ground now, the stems a second later, the flowers once the stems are up
@@ -273,9 +280,10 @@ function gardenOut(){
   g.classList.add('gout'); const me = g;
   setTimeout(() => { if (!garden && me.isConnected) me.remove(); }, 1050);
 }
-function startHouse(){
+function startHouse(held){   // (held: a finger on the wordmark started it, nothing is highlighted)
   const br = document.querySelector('.srch .brand'), sq = document.getElementById('sq');
-  if (!br || !sq || houseLock || ptrDown || !fullySelected(br)) return;
+  if (!br || !sq || houseLock || !held && (ptrDown || !fullySelected(br))) return;
+  if (held) sq.blur();   // (a phone's keyboard, up since the search tab was pressed, goes down)
   houseGen++; houseLock = true; br.classList.remove('unwind', 'settle'); br.classList.add('lock');
   { const s = br.closest('.srch'); if (s) s.classList.remove('unwind'); }
   const rs = document.documentElement.style;
@@ -284,13 +292,12 @@ function startHouse(){
   eggWipe(br);   // (with the gable and roof taking their colors: the same 1s, the same ease)
   const at = (ms, f) => houseSeq.push(setTimeout(f, ms));
   at(500, () => { br.classList.add('house'); houseColors(br, houseKeep); });
-  at(700, () => { const s = br.closest('.srch'); eggDark = true; if (s) s.classList.add('dark'); sboxMode(true); if (DESK()) gardenStart(); });   // (a computer: the street of houses comes up beside the wordmark)   // (right after the roof takes its colors: the garden starts with the box going dark)
+  at(700, () => { const s = br.closest('.srch'); eggDark = true; if (s) s.classList.add('dark'); sboxMode(true); if (DESK() || streetNeeds().length) gardenStart(); });   // (a computer: the street of houses comes up beside the wordmark)   // (right after the roof takes its colors: the garden starts with the box going dark)
   // one letter's color spreads to both ends (eggWipe, from the start), so the whole wordmark is that one color, as each house of the street is
   at(2500, () => {
     houseSeq = [];
     const sl = getSelection(); if (sl) sl.removeAllRanges();
-    sq.focus({preventScroll: true});
-    sq.addEventListener('blur', unlockHouse, {once: true});
+    if (!held) sq.focus({preventScroll: true});
   });
 }
 // the spread: a block of one letter's color grows out of that letter's middle across each letter in turn, both ways, and reaches the two ends together: from
@@ -344,9 +351,25 @@ function unlockHouse(){
 // for a moment, then started the egg over with new ones
 // nor a press on one of a site's own extras that come up with the egg (eggPress), before the egg has settled at 2.5s: that press let the egg go, and as the
 // wordmark was still selected the egg started over when the press ended, the extras redrawn under the click
-document.addEventListener('pointerdown', e => { ptrDown = true; clearTimeout(houseT); if (houseSeq.length && !(e.target && e.target.closest && (e.target.closest('.srch .brand') || (typeof eggPress === 'function' && eggPress(e.target))))) unlockHouse(); }, true);
-document.addEventListener('pointerup', () => { ptrDown = false; brandHouse(); }, true);
-document.addEventListener('pointercancel', () => { ptrDown = false; brandHouse(); }, true);
+// once it has settled, the box losing the cursor lets it go; and while the cursor isn't in it (a finger started the egg), a press anywhere but the box does
+// a touch screen's way in: a finger held on the wordmark or its house, as long as a card is held (HOLD_MS, HOLD_SLOP). its letters take their colors one after another
+// meanwhile, as a highlight drawn over them gives them theirs, and then the egg starts. let go or moved before that: they go back. (highlighting them there took a
+// long press, two handles and the phone's own menu over the house, so on a touch screen the wordmark can't be highlighted any more)
+let lit = null;
+const unlight = () => { if (!lit) return; clearInterval(lit.t); if (!houseLock) houseColors(lit.br, {c: []}); lit = null; };
+document.addEventListener('pointerdown', e => { ptrDown = true; clearTimeout(houseT); unlight();
+  const on = s => e.target && e.target.closest && e.target.closest(s);
+  if ((houseSeq.length ? !on('.srch .brand') : eggDark && document.activeElement !== document.getElementById('sq') && !on('#sf')) && !(typeof eggPress === 'function' && eggPress(e.target))) return unlockHouse();
+  const s = !houseLock && (e.pointerType === 'touch' || matchMedia('(pointer:coarse)').matches) && on('.srch:not(.has) .bmark, .srch:not(.has) .bhouse'); if (!s) return;
+  // from the letter under the finger outward, both ways, reaching the two ends together as the egg's own color does from the dot (eggWipe); a letter takes its color as the spread passes its middle
+  const br = s.closest('.brand'), R = [...br.querySelectorAll('.bmark > span')].map(c => c.getBoundingClientRect()), n = R.length, t0 = performance.now(); selColors();
+  let k = R.findIndex(r => r.right > e.clientX); if (k < 0) k = n - 1;
+  const at = R.map((r, i) => { if (i === k) return 0; const a = i < k ? R[k].left : R[k].right, z = i < k ? R[0].left : R[n - 1].right; return ((r.left + r.right) / 2 - a) / (z - a); });   // (when: 0 to 1 of the hold)
+  const step = () => { const t = (performance.now() - t0) / HOLD_MS; houseColors(br, {c: selOut.map((c, i) => at[i] <= t ? c : '')}); if (t >= 1) { startHouse(true); unlight(); } };
+  lit = {br, x: e.clientX, y: e.clientY, t: setInterval(step, 16)}; step(); }, true);
+document.addEventListener('pointermove', e => { if (lit && Math.hypot(e.clientX - lit.x, e.clientY - lit.y) > HOLD_SLOP) unlight(); });
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { ptrDown = false; unlight(); brandHouse(); }, true));
+document.addEventListener('focusout', e => { if (e.target.id === 'sq' && eggDark && !houseSeq.length) unlockHouse(); });
 // new colors at the start of each new selection (when it goes from nothing selected to something)
 let selWasEmpty = true;
 document.addEventListener('selectionchange', () => {

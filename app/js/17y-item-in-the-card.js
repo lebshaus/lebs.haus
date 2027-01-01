@@ -38,8 +38,7 @@ function iedPatch(){
   let past = false; [...nb.children].forEach(e => { if (e === nul) { past = true; return; } if (past) body.append(e); else ul.before(e); });
   if (!nul && !body.querySelector(':scope > .vacts:last-child')) return false;
   if (!nul) { const acts = body.querySelector(':scope > .vacts:last-child'); acts.before(ul); }
-  // (and the line over the cards, "N vehicles · $ all in", as the garage draws it)
-  { const sum = main.querySelector('.gbar .gsum'), act = (myVehicles() || []).filter(x => !x.sold), tot = act.reduce((t, x) => t + x.total, 0); if (sum) sum.innerHTML = vehCount(ME.username, act.length) + (tot && ME.kind !== 'dealer' ? ' · ' + fmtP(tot) + ' all in' : ''); }
+  gSumNow();
   { const acts = body.querySelector(':scope > .vacts:last-child'); if (IED.ok && acts && IED.ok.parentElement !== acts) acts.append(IED.ok); }
   fitPlates(card); return true;
 }
@@ -81,7 +80,7 @@ function iedOpen(car, pid){
   IED = {car, id: pid || null, li, del, ok, undated, sig: part ? JSON.stringify({vehicle: car, name: part.label || part.name, price: part.price == null ? null : part.price / 100, date: part.date}) : null};
   openVeh[car] = true; render();
   const card = iedCard(); if (!card || !li.isConnected) { IED = null; return; }
-  if (!swap) iedTools(false);
+  if (!swap) { iedTools(false); sortShut(); }
   deskControls(li); commaInput(li.querySelector('.iepa'), '$');
   const nm = li.querySelector('.ien'), pa = li.querySelector('.iepa'), pd = li.querySelector('.iepd');
   nm.addEventListener('input', () => nm.classList.remove('bad')); pa.addEventListener('input', () => pa.classList.remove('bad'));

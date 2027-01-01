@@ -235,13 +235,12 @@ function garageHTML(){
   if (gQuick && all && !gIntroOver && !gIntroAt && !matchMedia('(prefers-reduced-motion: reduce)').matches) { if (!all.length) gQuick = false; else { gIntroOver = true; gWaveNext = true; waveOn = true; } }   // (right after signing in: blank, tab bar too, until the garage is known. empty: the intro starts from this blank page)
   const act = all ? all.filter(v => !v.sold) : [], sold = all ? all.filter(v => v.sold) : [];
   if (all) { if (gPrevN === 0 && act.length === 1) gaddFade = Date.now(); if (gPrevN > 0 && act.length === 0) gEmptyFade = Date.now(); gPrevN = act.length; }
-  const tot = act.reduce((t, v) => t + v.total, 0);
   // (a trial: the intro plays for every garage, not only an empty one, each time the page is loaded or refreshed on it and at each sign in: once, then never again that visit.
   // a garage with cars: they arrive with the add vehicle card's own start, GI.add)
   const it = all ? gIntroNow() : -1, gi = ms => it < 0 ? ['', ''] : [' gi', ` style="animation-delay:${gMs(ms - it)}ms"`];   // (the intro, see GI: each part's class and its start)
   // tap your dot to fade your #hex in beside your name (same as on someone else's garage)
   return `<header class="top who${gi(G().head)[0]}${it < 0 ? '' : ' gi1'}"${gi(G().head)[1]}><button class="udot" data-act="mhex" aria-label="show your color">${dot(ME.color, 'big', ME.username)}</button><h1 class="ttl">@${esc(ME.username)}${vb(ME)}<span class="uhex ${myHex ? 'show' : ''}" style="color:${esc(ME.color)}">${esc(ME.color)}</span></h1>${gErrHTML()}</header>
-    ${!all ? `<p class="empty">loading your garage…</p>` : `<div class="gbar${gi(G().sum)[0]}"${gi(G().sum)[1]}><p class="gsum">${vehCount(ME.username, act.length)}${tot && ME.kind !== 'dealer' ? ' · ' + fmtP(tot) + ' all in' : ''}</p><span class="gtools">${act.length ? `<button class="gadd ${Date.now() - gaddFade < 450 ? 'fadein' : ''}" style="animation-delay:-${Math.min(450, Date.now() - gaddFade)}ms" data-act="addveh" aria-label="add vehicle">${PLUS}</button>` : ''}${act.length > 1 || sold.length > 1 ? `<button class="sorttog ${sortOpen ? 'on' : ''}" data-act="sorttog">sort</button>` : ''}</span></div>
+    ${!all ? `<p class="empty">loading your garage…</p>` : `<div class="gbar${gi(G().sum)[0]}"${gi(G().sum)[1]}><p class="gsum">${gSum(act)}</p><span class="gtools">${act.length ? `<button class="gadd ${Date.now() - gaddFade < 450 ? 'fadein' : ''}" style="animation-delay:-${Math.min(450, Date.now() - gaddFade)}ms" data-act="addveh" aria-label="add vehicle">${PLUS}</button>` : ''}${act.length > 1 || sold.length > 1 ? `<button class="sorttog ${sortOpen ? 'on' : ''}" data-act="sorttog">sort</button>` : ''}</span></div>
       ${act.length > 1 || sold.length > 1 ? sortHTML() : ''}
       <div class="vlist ${dragMode() ? 'dragmode' : ''} ${delMode ? 'delmode' : ''}${gi(G().add)[0]}"${gi(G().add)[1]}>${gLazyList(gOrder(sortVehBy(act)), {own: true, grip: act.length > 1, site: SITE_PROFILES.includes(ME.username), noBuy: NO_BUY.includes(ME.username)})}</div>`}
     ${all && !act.length ? `<div class="addwrap${gi(G().add)[0]}${it < 0 && Date.now() - gEmptyFade < 600 ? ' gain' : ''}"${it < 0 && Date.now() - gEmptyFade < 600 ? ` style="animation-delay:-${Date.now() - gEmptyFade}ms"` : gi(G().add)[1]}><button class="addveh" data-act="addveh"><span>${PLUS}add vehicle</span></button></div>` : ''}
@@ -262,7 +261,7 @@ let sortOpen = false;
 const dpSet = () => document.documentElement.style.setProperty('--dp', 1 / (devicePixelRatio || 1) + 'px');
 dpSet(); addEventListener('resize', dpSet);
 function toggleSort(){
-  sortOpen = !sortOpen; if (sortOpen && delMode) setDel(false);
+  const was = dragMode(); sortOpen = !sortOpen; if (sortOpen && delMode) setDel(false);
   const row = main.querySelector('.gsortrow'), btn = main.querySelector('.sorttog'), lists = main.querySelectorAll('.vlist');   // your vehicles and sold (each drags on its own)
   // open to the row's real height (not a guess), so the growing and the gap around it finish at the same moment
   if (row) {
@@ -271,15 +270,19 @@ function toggleSort(){
     document.documentElement.style.setProperty('--sorth', h + 'px'); row.classList.toggle('open', sortOpen);   // kept on the page, so a redraw keeps it
   }
   if (btn) btn.classList.toggle('on', sortOpen);
-  dragShift(lists, dragMode());
-  gripsSync();
+  if (was !== dragMode()) { dragShift(lists, dragMode()); gripsSync(); }   // (sorted by anything but custom there are no dots, so no card changes)
   if (dragMode()) collapseForDrag();
 }
+// adding a vehicle, editing one or opening an item puts the sort row away, as a press on "sort" does; the order picked stays. left open on custom, a car just added was
+// edited with the dots at its side: a press on them dragged the card, editor and all, off its place and saved a new order. and the row's room was lost to the editor twice, over it and under it
+const sortShut = () => { if (sortOpen) toggleSort(); };
+// (what the row takes of the page right now, so a card's place can be worked out as it will be with the row gone)
+const sortRoom = () => { const r = main.querySelector('.gsortrow'); if (!r) return 0; const c = getComputedStyle(r); return r.getBoundingClientRect().height + parseFloat(c.marginTop) + parseFloat(c.marginBottom); };
 // on a computer the dots take 28px from each card (the plate slides left), so a line of colors can wrap or unwrap. where one does, the line under the name grows or shrinks to its new, measured height on the padding's clock (.25s) and fades out while the words move: out for the first half, the words placed at their end width while unseen, back in for the second half. lines that don't wrap are left alone
 const SHIFT_MS = 250, SHIFT_HALF = SHIFT_MS / 2;
 function dragShift(lists, on){
   const cards = [...lists].flatMap(l => [...l.querySelectorAll(':scope > .veh.gripped')]);
-  if (!cards.length || SITE.cardanim === false || matchMedia('(prefers-reduced-motion: reduce)').matches) { lists.forEach(l => l.classList.toggle('dragmode', on)); return; }
+  if (!cards.length || main.classList.contains('ghosted') || SITE.cardanim === false || matchMedia('(prefers-reduced-motion: reduce)').matches) { lists.forEach(l => l.classList.toggle('dragmode', on)); return; }   // (ghosted: the cards are away behind the add card, with no slide to see)
   const lines = cards.map(c => c.querySelector('.vhead .vs')), box = el => el ? el.getBoundingClientRect() : null;
   const b0 = lines.map(box);
   cards.forEach(c => { c.style.transition = 'none'; });   // the end, measured unseen
@@ -490,7 +493,7 @@ main.addEventListener('pointerdown', e => {
 });
 main.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP) cancelHold(); });
 ['pointerup', 'pointercancel'].forEach(t => main.addEventListener(t, cancelHold));
-main.addEventListener('contextmenu', e => { if (matchMedia('(pointer:coarse)').matches && e.target.closest('.vlist .veh .vhead')) e.preventDefault(); });
+main.addEventListener('contextmenu', e => { if (matchMedia('(pointer:coarse)').matches && e.target.closest('.vlist .veh .vhead, .srch .brand')) e.preventDefault(); });
 document.addEventListener('click', e => {
   if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); return; }
   if (!delMode || (e.target.closest && e.target.closest('.vdel'))) return;

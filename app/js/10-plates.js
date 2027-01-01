@@ -202,8 +202,8 @@ function fitPlates(root){
 // (washington's is a picture; the rest are drawn: the plate's color, its lettering, and a small mark where the real one has one)
 const STATE_LOOKS = ['washington', 'alaska', 'connecticut', 'delaware', 'kentucky', 'louisiana', 'maine', 'massachusetts', 'michigan', 'new jersey', 'new mexico', 'rhode island', 'tennessee', 'texas', 'vermont', 'virginia', 'west virginia', 'colorado', 'district of columbia', 'georgia', 'illinois', 'kansas', 'maryland', 'mississippi', 'north carolina', 'pennsylvania', 'south carolina', 'alabama', 'arizona', 'arkansas', 'hawaii', 'idaho', 'indiana', 'iowa', 'minnesota', 'missouri', 'nebraska', 'nevada', 'new hampshire', 'new york', 'north dakota', 'ohio', 'oregon', 'south dakota', 'utah', 'wisconsin', 'wyoming', 'montana', 'alberta', 'british columbia', 'manitoba', 'new brunswick', 'newfoundland and labrador', 'northwest territories', 'nova scotia', 'nunavut', 'ontario', 'prince edward island', 'quebec', 'saskatchewan', 'yukon'];
 // a mark between the letters and the numbers, like oklahoma's star: alaska's flag, new mexico's zia sun, georgia's peach, mississippi's magnolia,
-// maryland's and dc's flags, oklahoma's star (on a 6- or 7-character number: the first 3, the mark, the rest; any other length shows the number alone)
-const PLATE_SEP = dict({'st-alaska': 'akflag', 'st-new-mexico': 'zia', 'st-georgia': 'peach', 'st-mississippi': 'magnolia', 'mdshield': 'mdflag', 'st-district-of-columbia': 'dcflag', 'st-oregon': 'fir', 'okstar': 'okstar'});
+// maryland's and dc's flags, alberta's wild rose, oklahoma's star (on a 6- or 7-character number: the first 3, the mark, the rest; any other length shows the number alone)
+const PLATE_SEP = dict({'st-alaska': 'akflag', 'st-new-mexico': 'zia', 'st-georgia': 'peach', 'st-mississippi': 'magnolia', 'mdshield': 'mdflag', 'st-district-of-columbia': 'dcflag', 'st-oregon': 'fir', 'st-alberta': 'rose', 'okstar': 'okstar'});
 // the number as the plate shows it: oklahoma's mark sits in the middle of a 6 or 7 character number (the first 3, the mark, the rest); florida's is as typed, with room for the picture only where spaces are typed
 // a ★ typed in a plate number is drawn as a star shape the number's color, about 3/4 as tall as the letters and centered on them
 const starify = h => String(h).replace(/ (?![^<]*>)/g, '\u00a0').replace(/★/g, '<i class="pstar" aria-label="star"></i>');   // spaces in the number (outside tags) stay put, even next to a star
@@ -215,7 +215,10 @@ const PLATE_NUMS = [
   (t, cls) => { const k = Object.keys(STACKED).find(x => new RegExp('\\b' + x + '\\b').test(cls)); if (!k) return null; const [a, b] = STACKED[k];
     return `<span class="nib"><span class="ni" aria-label="${a}${b}"><span>${a}</span><span>${b}</span></span></span>${esc(t.replace(new RegExp('^\\s*' + a + '\\s*' + b + '\\s*', 'i'), ''))}`; },
   // california press plate: the PP-in-a-triangle mark stands in for the letters PP, then the number (typing PP is optional)
-  (t, cls) => /\bcapress\b/.test(cls) ? `<i class="ppl" aria-label="PP"></i>${esc(t.replace(/^\s*pp\s*/i, ''))}` : null
+  (t, cls) => /\bcapress\b/.test(cls) ? `<i class="ppl" aria-label="PP"></i>${esc(t.replace(/^\s*pp\s*/i, ''))}` : null,
+  // california's plate with a star before its number: a ★ typed first, then a space, stands apart at the plate's left and the number keeps the middle, as on the real plate
+  // (.far, in the css; the space is kept, the least there is between the two). with no space after it, a ★ stays beside its number as anywhere else
+  (t, cls) => { const m = /\bcalifornia\b/.test(cls) && /^(★ +)([^ ].*)$/.exec(t); return m ? `<span class="far">${m[1]}</span>${esc(m[2])}` : null; }
 ];
 const plateNum0 = (txt, cls) => {
   const t = String(txt || '');
@@ -228,7 +231,9 @@ const plateNum0 = (txt, cls) => {
 // california's, florida's and oklahoma's default is their own named plate (so that plate's chip isn't listed twice for them)
 const STATE_OWN = dict({california: 'california', florida: 'florida', oklahoma: 'okstar'});
 const STYLE_CLS = dict({caregistration: 'california caregistration', coregistration: 'st-colorado coregistration', coadopt: 'st-colorado cotop coadopt', coski: 'st-colorado cotop coski', ondealer: 'st-ontario ondealer', camoto: 'camoto mc', riwave: 'st-rhode-island riwave', nv2001: 'st-nevada nv2001', nvtahoe: 'st-nevada nvtahoe', mdshield: 'st-maryland mdshield', inblackout: 'st-indiana inblackout', txblackout: 'st-texas txblackout', vascenic: 'st-virginia vascenic',
-  scblackout: 'st-south-carolina scblackout', njanimal: 'st-new-jersey njanimal', cogreen: 'st-colorado cogreen', nmturq: 'st-new-mexico nmturq', deblack: 'blackout', miblack: 'blackout', utblack: 'blackout'});   // (a look that is a variation on its state's own plate; mc: a motorcycle plate's shape, 7 x 4 in, for any state's look to take; a black plate under its state's own name wears "blackout")
+  scblackout: 'st-scpalmetto scblackout', njanimal: 'st-new-jersey njanimal', cogreen: 'st-colorado cogreen', nmturq: 'st-new-mexico nmturq', deblack: 'blackout', miblack: 'blackout', utblack: 'blackout',
+  ohpride: 'st-ohpride', albeach: 'st-albeach', pakeystone: 'st-pakeystone', scpalmetto: 'st-scpalmetto', scliberty: 'st-scliberty', abrose: 'st-abrose',
+  cohorseless: 'st-colorado cotop cohorseless', mtvintage: 'st-montana mtvintage', rielectric: 'st-rhode-island rielectric', vablack: 'blackout', wypioneer: 'blackout'});   // (a look that is a variation on its state's own plate; mc: a motorcycle plate's shape, 7 x 4 in, for any state's look to take; a black plate under its state's own name wears "blackout")
 const plateCls = (style, st) => STYLE_CLS[style] ? STYLE_CLS[style] : style && style !== 'standard' ? style : STATE_OWN[st] || (STATE_LOOKS.includes(st) ? 'st-' + st.replace(/ /g, '-') : '');
 // california's motorcycle plate wears its registration stickers left of CAL, as the real one does: the month in the month sticker's blue, then the year on the year sticker.
 // with a registration date saved, its month and year; without one (and on a sample plate), this month and year

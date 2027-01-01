@@ -10,4 +10,5 @@ html.ni body{letter-spacing:-.011em}
 html.csq .card,html.csq code{border-radius:0}
 @supports (corner-shape: squircle){ .card,code{corner-shape:squircle} html.cg1 .card,html.cg1 code{corner-shape:round} }
 body{margin-left:calc(100vw - 100%)}
+@media (hover: hover) and (pointer: fine){ html{scrollbar-color:color-mix(in srgb, var(--muted) 45%, transparent) var(--bg)} body{scrollbar-color:auto} }
 .by{margin:28px 0 0;text-align:center;font-size:13px;font-weight:300;color:color-mix(in srgb,var(--muted) 28%,var(--bg))}
