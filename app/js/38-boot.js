@@ -45,11 +45,11 @@ async function boot(){
   gateFresh();   // (the logged out page's cards can come down now: the home page's saved cars are here, or the server couldn't be reached)
   if (ME) { await cryBoot(); flushG(); if (typeof signedInExtra === 'function') signedInExtra(true); }
 }
-// admin: coming back to the app checks for new waitlist requests (the red badge on the profile dot)
+// admin: coming back to the app checks for new waitlist requests and for a stopped backup (the red badge on the profile dot). with admin itself open, the page is read again, so its own dots and dates agree with the badge
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !isAdmin()) return;
   const j = await api('me').catch(() => null);
-  if (j && j.ok && j.user && (j.user.waitlist_new || 0) !== (ME.waitlist_new || 0)) { setMe(j.user); if (!typingInMain()) render(); }
+  if (j && j.ok && j.user && (j.user.waitlist_new || 0) !== (ME.waitlist_new || 0)) { setMe(j.user); if (view === 'admin') loadAdmin(); else if (!typingInMain()) render(); }
 });
 // offline: the service worker keeps a copy of the app's files (public/sw.js)
 // (not on a username subdomain: one garage to look at, and nothing to keep for later on a host of its own)

@@ -503,15 +503,16 @@ async function garageOf(db, userId, opts) {
   });
 }
 // search's numbers for a list of public accounts in two reads, however many accounts: each one's count of current vehicles and, where its prices show, their total
-// in cents (prices and items). the rules are garageOf's for a visitor (never a sold car; a dealer's car only once it has what a listing needs; no items where they're
+// in cents (prices and items; 0 unless more than half of those vehicles have a purchase price, as on the garage's own page: allIn). the rules are garageOf's for a visitor (never a sold car; a dealer's car only once it has what a listing needs; no items where they're
 // hidden). a read per account was two queries each: a full list of 20 came to the 50 queries one request may make on the free plan
 async function garageSums(db, users) {
-  const out = new Map(users.map(u => [u.id, { vehicles: 0, cents: 0 }])); if (!users.length) return out;
+  const out = new Map(users.map(u => [u.id, { vehicles: 0, priced: 0, cents: 0 }])); if (!users.length) return out;
   const marks = a => a.map(() => '?').join(','), ids = users.map(u => u.id), by = new Map(users.map(u => [u.id, u])), kept = new Set();
   const vs = (await db.prepare(`SELECT * FROM vehicles WHERE user_id IN (${marks(ids)})`).bind(...ids).all()).results;
   for (const v of vs) { const u = by.get(v.user_id); if (v.status === 'sold' || (isDealer(u) && dealerNeeds(v).length)) continue;
-    const o = out.get(v.user_id); o.vehicles++; o.cents += Math.round((v.price || 0) * 100); kept.add(v.id); }
-  const want = users.filter(u => !u.hide_prices && !u.hide_items && !isDealer(u)).map(u => u.id);   // (items only count toward a total that will be shown)
+    const o = out.get(v.user_id); o.vehicles++; if (v.price > 0) o.priced++; o.cents += Math.round((v.price || 0) * 100); kept.add(v.id); }
+  for (const o of out.values()) if (o.priced * 2 <= o.vehicles) o.cents = 0;
+  const want = users.filter(u => !u.hide_prices && !u.hide_items && !isDealer(u) && out.get(u.id).cents).map(u => u.id);   // (items only count toward a total that will be shown)
   if (want.length) for (const i of (await db.prepare(`SELECT vehicle_id, user_id, price FROM items WHERE user_id IN (${marks(want)})`).bind(...want).all()).results)
     if (kept.has(i.vehicle_id)) out.get(i.user_id).cents += Math.round((i.price || 0) * 100);
   return out;
@@ -783,8 +784,10 @@ async function api(req, env, url) {
     if (u && u.link_until > now()) out.link = u.link_until - now();   // (milliseconds left to change the password without the old one: only a login a sign-in link opened has any)
     // the admin's profile dot gets a red badge while there are waitlist requests they haven't seen yet
     if (u && u.role === 'admin') {
-      const seen = +((await db.prepare("SELECT v FROM settings WHERE k = 'waitlist_seen'").first()) || {}).v || 0;
+      const st = Object.fromEntries((await db.prepare("SELECT k, v FROM settings WHERE k IN ('waitlist_seen', 'backup_key', 'backup_last', 'backup_cloud_last')").all()).results.map(r => [r.k, r.v]));
+      const seen = +st.waitlist_seen || 0;
       out.waitlist_new = (await db.prepare('SELECT ' + NEW_TABLES.map(t => `(SELECT COUNT(*) FROM ${t} WHERE created > ?1)`).join(' + ') + ' AS n').bind(seen).first()).n;   // (new feedback and requests light it too: NEW_TABLES)
+      const late = backupLate(st, env); if (late.key || late.cloud) out.waitlist_new = (out.waitlist_new || 0) + 1;   // (and a backup that has stopped, until a copy is made again: looking at admin doesn't put this one out)
     }
     if (u && u.role === 'admin') {
       // ...and while someone's personal invite code has been used more than 5 times since the admin last looked (a check for abuse)
@@ -1165,7 +1168,7 @@ async function api(req, env, url) {
     const [rInv, rNames, rUsers, rWait, rFeed, rPlates, rSeen, rHot, rBk, ...rX] = await db.batch([
       q('SELECT i.code, i.created, i.reserved_name, i.color, i.used_at, (i.used_by IS NOT NULL) AS used, u.username AS used_by, (SELECT username FROM users WHERE id = i.made_by) AS made_by, i.max_uses, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = i.code) AS uses FROM invites i LEFT JOIN users u ON u.id = i.used_by WHERE COALESCE(i.personal, 0) = 0 ORDER BY i.created DESC'),
       q('SELECT name, kind FROM names ORDER BY kind, name'),
-      q('SELECT u.username, u.role, u.color, u.verified, u.sample, u.kind, u.created, i.code AS inv_code, i.frozen AS inv_frozen, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = i.code) AS inv_uses FROM users u LEFT JOIN invites i ON i.made_by = u.id AND i.personal = 1 ORDER BY (u.role = \'admin\') DESC, (u.username = \'dude\') DESC, u.created'),   // (the admin's own row first, then the garage a site starts with, then everyone in the order they joined: the starting garage is made before the admin signs up, and was first)
+      q('SELECT u.username, u.role, u.color, u.verified, u.sample, u.kind, u.created, i.code AS inv_code, i.frozen AS inv_frozen, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = i.code) AS inv_uses FROM users u LEFT JOIN invites i ON i.made_by = u.id AND i.personal = 1 AND u.role != \'admin\' ORDER BY (u.role = \'admin\') DESC, (u.username = \'dude\') DESC, u.created'),   // (the admin's own row first, then the garage a site starts with, then everyone in the order they joined: the starting garage is made before the admin signs up, and was first) (an admin invites from this page, so their own row has no invite: none to count, none to pause)
       q('SELECT id, ig, email, msg, name, color, created FROM waitlist ORDER BY created DESC'),
       q('SELECT f.id, f.msg, f.created, u.username, u.color FROM feedback f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created DESC'),
       q('SELECT p.id, p.state, p.name, p.created, u.username, u.color FROM plate_requests p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.created DESC'),
@@ -1184,8 +1187,9 @@ async function api(req, env, url) {
     const bk = Object.fromEntries(rBk.results.map(r => [r.k, r.v]));
     // (cloud: when the nightly copy was last saved into the storage bucket, and its size; null where the site has no bucket. the nightly job has always kept
     // the two, but nothing showed them: admin's "last copy" is the last one fetched with the download key, so a nightly job that had stopped working showed nowhere)
-    const backup = { key: !!bk.backup_key, last: bk.backup_last ? +bk.backup_last : null, size: bk.backup_size ? +bk.backup_size : null, kid: bk.backup_kid || null, pq: !!bk.backup_pq,
-      cloud: env.BACKUPS ? { last: bk.backup_cloud_last ? +bk.backup_cloud_last : null, size: bk.backup_cloud_size ? +bk.backup_cloud_size : null } : null };
+    const late = backupLate(bk, env);
+    const backup = { key: !!bk.backup_key, last: bk.backup_last ? +bk.backup_last : null, late: late.key, size: bk.backup_size ? +bk.backup_size : null, kid: bk.backup_kid || null, pq: !!bk.backup_pq,
+      cloud: env.BACKUPS ? { last: bk.backup_cloud_last ? +bk.backup_cloud_last : null, size: bk.backup_cloud_size ? +bk.backup_cloud_size : null, late: late.cloud } : null };
     return json({ ok: true, invites, names, users, waitlist, feedback, plates, ...Object.fromEntries(ADMIN_READS.map((r, i) => [r[0], rX[i].results])), backup, seen, hot, site: await siteSettings(db) });   // (ADMIN_READS: a site's own rows)
   }
   if (path === '/api/admin/site' && method === 'POST') {
@@ -1608,6 +1612,11 @@ async function sealBackup(spki, data){
   const out = new Uint8Array(head.length + 12 + ct.length); out.set(head, 0); out.set(iv, head.length); out.set(ct, head.length + 12);
   return out.buffer;
 }
+// a backup that has stopped, for the admin's red dot: its last copy is over two days old, so a night went by without one. key: the copies a computer fetches with the download
+// key, which have also stopped as soon as that key is gone (a new admin password cancels it). past the days copies are kept (BACKUP_DAYS) it was given up, and stops asking.
+// cloud: the nightly copy in the storage bucket. one that has never been made isn't late
+const backupLate = (bk, env) => { const age = t => t ? now() - t : 0, k = age(+bk.backup_last), two = 2 * 864e5;
+  return { key: k > 0 && k < BACKUP_DAYS * 864e5 && (!bk.backup_key || k > two), cloud: !!env.BACKUPS && age(+bk.backup_cloud_last) > two }; };
 // post-quantum sealed backups (hybrid). the admin's key is two key pairs made by tools/backup/key.js on the admin's own computer: RSA-3072 (OAEP, SHA-256) and
 // ML-KEM-1024 (FIPS 203, the NSA's CNSA 2.0 choice); the server holds only the two public halves (settings backup_pub and backup_pq). each backup gets a random 32 bytes
 // wrapped with RSA and a 32-byte secret from ML-KEM, and its AES-256-GCM key is HKDF-SHA-384 of the two together, so it stays sealed while either of the two holds. the file is
@@ -1713,17 +1722,10 @@ const worker = {
       try { return await api(req, env, url); }
       catch (e) { console.error(e && e.stack || e); return err('server error', 500); }   // (what went wrong goes to the server's own log, not out in the answer)
     }
-    // the home-screen icon: one flat icon for every iphone. the system adds its own glass to a bookmark's icon where it has one, so an icon with glass drawn into
-    // it got the effect twice. it was picked by the version of ios that asked (a glass one for 26, another for 27). iphones fetch this on their own when adding to the
-    // home screen (without running the page), and also try this standard address, so it's answered by the server
-    if (/^\/apple-touch-icon(-precomposed)?(-180x180)?\.png$/.test(url.pathname) && get) {
-      const f = '/icon-180-classic.png';
-      let res = await env.ASSETS.fetch(new Request(new URL(f, url), req));
-      if (!res.ok) res = await env.ASSETS.fetch(new Request(new URL('/icon-180.png', url), req));   // (a site with one icon has no other versions to pick from)
-      const out = new Response(res.body, res);
-      out.headers.set('Cache-Control', 'no-cache');
-      return out;
-    }
+    // the home screen icon: one flat icon for every phone, which adds its own glass where it has any. phones fetch it on their own, without running the page, when adding
+    // to the home screen, and also try these standard addresses, so they're answered by the server
+    // one file, and its answer passed on as it is: a phone asking again is told "not changed" (a 304), which was taken for a missing file and answered with another icon
+    if (/^\/apple-touch-icon(-precomposed)?(-180x180)?\.png$/.test(url.pathname) && get) return env.ASSETS.fetch(new Request(new URL('/icon-180.png', url), req));
     // lebs.haus/plates is the page of every plate: the app itself, which draws it
     if (/^\/plates\/$/i.test(url.pathname)) return Response.redirect(new URL('/plates', url), 301);   // (the page's pictures are found relative to /plates)
     if (/^\/plates$/i.test(url.pathname) && get)

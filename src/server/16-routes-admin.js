@@ -4,7 +4,7 @@
     const [rInv, rNames, rUsers, rWait, rFeed, rPlates, rSeen, rHot, rBk, ...rX] = await db.batch([
       q('SELECT i.code, i.created, i.reserved_name, i.color, i.used_at, (i.used_by IS NOT NULL) AS used, u.username AS used_by, (SELECT username FROM users WHERE id = i.made_by) AS made_by, i.max_uses, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = i.code) AS uses FROM invites i LEFT JOIN users u ON u.id = i.used_by WHERE COALESCE(i.personal, 0) = 0 ORDER BY i.created DESC'),
       q('SELECT name, kind FROM names ORDER BY kind, name'),
-      q('SELECT u.username, u.role, u.color, u.verified, u.sample, u.kind, u.created, i.code AS inv_code, i.frozen AS inv_frozen, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = i.code) AS inv_uses FROM users u LEFT JOIN invites i ON i.made_by = u.id AND i.personal = 1 ORDER BY (u.role = \'admin\') DESC, (u.username = \'dude\') DESC, u.created'),   // (the admin's own row first, then the garage a site starts with, then everyone in the order they joined: the starting garage is made before the admin signs up, and was first)
+      q('SELECT u.username, u.role, u.color, u.verified, u.sample, u.kind, u.created, i.code AS inv_code, i.frozen AS inv_frozen, (SELECT COUNT(*) FROM invite_uses x WHERE x.code = i.code) AS inv_uses FROM users u LEFT JOIN invites i ON i.made_by = u.id AND i.personal = 1 AND u.role != \'admin\' ORDER BY (u.role = \'admin\') DESC, (u.username = \'dude\') DESC, u.created'),   // (the admin's own row first, then the garage a site starts with, then everyone in the order they joined: the starting garage is made before the admin signs up, and was first) (an admin invites from this page, so their own row has no invite: none to count, none to pause)
       q('SELECT id, ig, email, msg, name, color, created FROM waitlist ORDER BY created DESC'),
       q('SELECT f.id, f.msg, f.created, u.username, u.color FROM feedback f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created DESC'),
       q('SELECT p.id, p.state, p.name, p.created, u.username, u.color FROM plate_requests p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.created DESC'),
@@ -23,8 +23,9 @@
     const bk = Object.fromEntries(rBk.results.map(r => [r.k, r.v]));
     // (cloud: when the nightly copy was last saved into the storage bucket, and its size; null where the site has no bucket. the nightly job has always kept
     // the two, but nothing showed them: admin's "last copy" is the last one fetched with the download key, so a nightly job that had stopped working showed nowhere)
-    const backup = { key: !!bk.backup_key, last: bk.backup_last ? +bk.backup_last : null, size: bk.backup_size ? +bk.backup_size : null, kid: bk.backup_kid || null, pq: !!bk.backup_pq,
-      cloud: env.BACKUPS ? { last: bk.backup_cloud_last ? +bk.backup_cloud_last : null, size: bk.backup_cloud_size ? +bk.backup_cloud_size : null } : null };
+    const late = backupLate(bk, env);
+    const backup = { key: !!bk.backup_key, last: bk.backup_last ? +bk.backup_last : null, late: late.key, size: bk.backup_size ? +bk.backup_size : null, kid: bk.backup_kid || null, pq: !!bk.backup_pq,
+      cloud: env.BACKUPS ? { last: bk.backup_cloud_last ? +bk.backup_cloud_last : null, size: bk.backup_cloud_size ? +bk.backup_cloud_size : null, late: late.cloud } : null };
     return json({ ok: true, invites, names, users, waitlist, feedback, plates, ...Object.fromEntries(ADMIN_READS.map((r, i) => [r[0], rX[i].results])), backup, seen, hot, site: await siteSettings(db) });   // (ADMIN_READS: a site's own rows)
   }
   if (path === '/api/admin/site' && method === 'POST') {

@@ -5,7 +5,7 @@ const sCache = new Map(), S_KEEP = 120000;   // (a name searched in the last 2 m
 let eggDark = false;   // the egg's dark search box is up: a redraw of the page keeps it (no flash of the white one)
 function searchHTML(){
   return `<div class="srch ${sRes || sTop ? 'has' : ''} ${eggDark && !sRes && !sTop ? 'dark' : ''} ${pgFade && !sRes && !sTop ? 'in' : ''}">
-    <div class="brand hbase${SITE_ID.house ? '' : ' nohouse'} ${altOn() ? 'alt' : ''}" data-t="${SITE_ID.name}" aria-hidden="${sRes || sTop ? 'true' : 'false'}"><span class="bwrap"><span class="bmark" data-t="${SITE_ID.name}">${NAME_CH.map((ch, i) => { ch = ch === ' ' ? '\u00a0' : ch; return `<span class="c${i}" data-c="${ch}">${ch}</span>`; }).join('')}</span>${SITE_ID.beta ? `<span class="bver" data-act="bver"><span class="vn" data-v="v${APP_VER}"></span></span>` : ''}<span class="bhouse" aria-hidden="true"><i class="bwall"><i class="bsh"><i></i></i></i><i class="broof"></i></span></span></div>
+    <div class="brand hbase${SITE_ID.house ? '' : ' nohouse'} ${altOn() ? 'alt' : ''}" data-t="${SITE_ID.name}" aria-hidden="${sRes || sTop ? 'true' : 'false'}"><span class="bwrap"><span class="bmark" data-t="${SITE_ID.name}">${NAME_CH.map((ch, i) => { ch = ch === ' ' ? '\u00a0' : ch; return `<span class="c${i}">${ch}</span>`; }).join('')}</span>${SITE_ID.beta ? `<span class="bver" data-act="bver"><span class="vn" data-v="v${APP_VER}"></span></span>` : ''}<span class="bhouse" aria-hidden="true"><i class="bwall"><i class="bsh"><i></i></i></i><i class="broof"></i></span></span></div>
     <form id="sf" class="sbox ${sq || sTop ? 'filled' : ''} ${sq === '*' ? 'star' : ''}" autocomplete="off" role="search"><span>@</span><i class="sst" aria-hidden="true"></i><input id="sq" type="search" value="${esc(sq)}" placeholder="username" autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="20" aria-label="search usernames"><button type="button" class="sclr" data-act="sclr" aria-label="clear search" tabindex="-1">clear</button></form>
     ${typeof searchExtraHTML === 'function' ? searchExtraHTML() : ''}
     <div id="sres" class="${sRes ? 'show' : ''}">${sResHTML()}</div></div>`;
@@ -88,7 +88,6 @@ function sboxMode(pw, now){   // (now: at once, no fade: the page was just redra
   const f = document.getElementById('sf'), q = document.getElementById('sq'); if (!f || !q) return;
   if ((f.dataset.pw === '1') === pw) return;
   f.dataset.pw = pw ? '1' : '0';
-  if (typeof searchExtraSync === 'function') searchExtraSync();   // (a site's own extras under the box come and go with the egg)
   const at = f.querySelector('span'); if (!now) f.classList.add('swap'); clearTimeout(f._sw);
   // fade the old words out, swap them, fade the new ones in (half a second each way, inside the box's own one-second fade)
   const go = () => {

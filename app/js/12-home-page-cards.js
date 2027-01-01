@@ -27,8 +27,10 @@ const yr = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 // a car with no plate chosen gets any look its state has (default, basic, the state's own art, its variations), not just the default
 const looksOf = st => ['standard'].concat(PLATE_STYLES_ALL.filter(x => x[0] !== STATE_OWN[st] && x[0] !== 'standard' && !RETIRED.includes(x[0]) && styleFor(x, st) && (x[0] !== 'california' || st === 'california') && !(ADMIN_ONLY[st] || []).includes(x[0])).map(x => x[0]));
 const plateKey = (st, l) => st + '|' + l;   // ('' is a state's default look)
-// (these plates are in the random rotation only when the admin has checked them: the motorcycle's, and oklahoma's basic look, which is otherwise left out of every state's list)
-const OPT_IN = ['california|camoto', 'oklahoma|basic'];
+// (these plates are in the random rotation only when the admin has checked them: the motorcycle's, and oklahoma's basic look, which is otherwise left out of every state's list;
+// and the ones a state gives old cars, off-road or electric vehicles alone, wrong on most cars)
+const OPT_IN = ['california|camoto', 'oklahoma|basic', 'arizona|azcopper', 'california|cahorseless', 'colorado|cohorseless', 'florida|flantique', 'florida|flhorseless', 'illinois|ilantique', 'illinois|ilexpanded',
+  'montana|mtvintage', 'oregon|orgold', 'rhode island|rielectric', 'utah|utohv', 'virginia|vablack', 'virginia|vayellow', 'wisconsin|wicollector', 'wisconsin|wihobbyist', 'wyoming|wypioneer'];
 const allPlates = bikes => STATES.concat(PROVINCES.map(p => p[0])).flatMap(st =>   // (canada's provinces and territories after the states, as on /plates) (bikes: the motorcycle plates too, for admin's list, where one can be put on a vehicle by hand)
   looksOf(st).filter(l => (l !== 'basic' || OPT_IN.includes(plateKey(st, l))) && (bikes || !OPT_IN.includes(plateKey(st, l)))).map(l => [st, l === 'standard' ? '' : l]));
 // (an opt-in plate is in the rotation only once it's checked: its key is then in `onplates`; every other plate is in unless its key is in `noplates`)

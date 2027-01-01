@@ -71,10 +71,10 @@ function inlTarget(){
   if (view !== 'garage' || !ME || !main.querySelector('.gbar')) return null;
   const cs = inlCards(), ref = cs[0] || main.querySelector('.vlist:not(.soldlist) .card.veh') || main.querySelector('.gwelcome') || main.querySelector('.addwrap'); if (!ref) return null;
   const list = cs[0] ? cs[0].closest('.vlist') : ref, lr = list.getBoundingClientRect(), rr = ref.getBoundingClientRect();
-  return {left: lr.left + scrollX, top: rr.top + scrollY, width: lr.width};
+  return {left: lr.left + scrollX, top: rr.top + scrollY - sortRoom(), width: lr.width};   // (where the first car is with the sort row gone: it goes once the card is up, inlMerge)
 }
 function inlGhost(r, card, op){   // a car's white card (its background, corners and shadow) at a place on the page; with a car, a copy of the car's insides in it too, which fade on their own
-  const g = document.createElement('div'); g.className = 'ighost vlist';
+  const g = document.createElement('div'); g.className = 'ighost vlist' + (dragMode() ? ' dragmode' : '');   // (a copy of a card with its dots has them too: its plate hopped to the side and the dots cut out as the copy came)
   Object.assign(g.style, {left: r.left + scrollX + 'px', top: r.top + scrollY + 'px', width: r.width + 'px', height: r.height + 'px'});
   if (card) { const c = card.cloneNode(true); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.classList.add('igc');
     Object.assign(c.style, {width: card.getBoundingClientRect().width + 'px', opacity: op}); g.appendChild(c); }
@@ -93,7 +93,7 @@ function inlMerge(t){
   main.classList.add('inlx'); main.offsetHeight; main.classList.add('inlmode', 'bodyoff');   // (the cars' insides and everything under them fade; the cars that don't merge go whole)
   if (inlRO) inlRO.disconnect(); inlRO = new ResizeObserver(inlFit); inlRO.observe(sheet); inlFit();
   const h = sheet.getBoundingClientRect().height;
-  if (still || !cs.length) { main.classList.add('ghosted'); sheet.classList.add('open'); const q = inlShowQ; inlShowQ = []; setTimeout(() => q.forEach(f => f()), INL_MOVE); setTimeout(() => { if (live()) inlBusy = false; }, INL_FADE); return; }
+  if (still || !cs.length) { main.classList.add('ghosted'); sheet.classList.add('open'); const q = inlShowQ; inlShowQ = []; setTimeout(() => q.forEach(f => f()), INL_MOVE); setTimeout(() => { if (live()) { inlBusy = false; sortShut(); } }, INL_FADE); return; }
   // (the card grows down out of the first car while the cars below rise into it: every car's white copy goes to the card's place at the tap, the first car's drawn last, on top, so
   // the card is its growth and the others rise up under it. each car's words are their own layer just over its own copy and under the next car's: they stay where they are and fade there, and a copy
   // rising from below covers the words it passes; nothing of one car draws over another)
@@ -105,7 +105,7 @@ function inlMerge(t){
     Object.assign(ts[i].firstChild.style, {transition: `opacity ${d}ms ease-out`, opacity: 0}); g.classList.add('mv'); inlMove(g, t.left, to, t.width, h); });
   const dest = {left: t.left - scrollX, top: to - scrollY, right: t.left - scrollX + t.width, bottom: to - scrollY + h}, show = inlLand(Math.max(...rs.map(r => inlEdge(r, dest)))), q = inlShowQ; inlShowQ = [];
   setTimeout(() => { if (!live() || !sheet.classList.contains('inl')) return; sheet.classList.add('bare', 'open'); q.forEach(f => f()); }, show);   // (its insides only: the copies under it are its white for now; the moment the words start, a little before they have landed)
-  setTimeout(() => { if (!live()) return; sheet.classList.remove('bare'); document.querySelectorAll('.ighost').forEach(g => g.remove()); inlBusy = false; }, show + INL_IN + 20);
+  setTimeout(() => { if (!live()) return; sheet.classList.remove('bare'); document.querySelectorAll('.ighost').forEach(g => g.remove()); inlBusy = false; sortShut(); }, show + INL_IN + 20);   // (the sort row's words faded with everything over the cards; the row itself goes now, unseen)
 }
 // closing: the card's insides fade (.3s); two-thirds in, empty white copies of the cars slide out of it to their places (.45s); once they're there, everything on
 // each car (its paint strip, name, plate, all the closed card shows) fades in where it is, together, over INL_IN (.5s, the arriving curve), with every other car's words;

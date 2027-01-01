@@ -30,8 +30,10 @@ async function api(req, env, url) {
     if (u && u.link_until > now()) out.link = u.link_until - now();   // (milliseconds left to change the password without the old one: only a login a sign-in link opened has any)
     // the admin's profile dot gets a red badge while there are waitlist requests they haven't seen yet
     if (u && u.role === 'admin') {
-      const seen = +((await db.prepare("SELECT v FROM settings WHERE k = 'waitlist_seen'").first()) || {}).v || 0;
+      const st = Object.fromEntries((await db.prepare("SELECT k, v FROM settings WHERE k IN ('waitlist_seen', 'backup_key', 'backup_last', 'backup_cloud_last')").all()).results.map(r => [r.k, r.v]));
+      const seen = +st.waitlist_seen || 0;
       out.waitlist_new = (await db.prepare('SELECT ' + NEW_TABLES.map(t => `(SELECT COUNT(*) FROM ${t} WHERE created > ?1)`).join(' + ') + ' AS n').bind(seen).first()).n;   // (new feedback and requests light it too: NEW_TABLES)
+      const late = backupLate(st, env); if (late.key || late.cloud) out.waitlist_new = (out.waitlist_new || 0) + 1;   // (and a backup that has stopped, until a copy is made again: looking at admin doesn't put this one out)
     }
     if (u && u.role === 'admin') {
       // ...and while someone's personal invite code has been used more than 5 times since the admin last looked (a check for abuse)

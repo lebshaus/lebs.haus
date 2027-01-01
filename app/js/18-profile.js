@@ -14,7 +14,7 @@ function profilePageHTML(){
   if (!ME) return '';
   // the admin's way into admin tools: an orange "admin" pill at the right of the "joined" line, lower and easier to reach (a red
   // dot on it: new waitlist requests or feedback)
-  return `<header class="top who">${dot(ME.color, 'big', ME.username)}<h1 class="ttl">@${esc(ME.username)}${vb(ME)}</h1></header>${ME.created || isAdmin() ? `<div class="gbar"><p class="gsum">${ME.created ? `joined ${MON[new Date(ME.created).getMonth()]} ${new Date(ME.created).getFullYear()}` : ''}</p>${isAdmin() ? `<button class="apill" data-view="admin">admin${ME.waitlist_new ? '<i class="abadge" aria-label="new waitlist requests or feedback"></i>' : ''}</button>` : ''}</div>` : ''}${profileHTML()}`;
+  return `<header class="top who">${dot(ME.color, 'big', ME.username)}<h1 class="ttl">@${esc(ME.username)}${vb(ME)}</h1></header>${ME.created || isAdmin() ? `<div class="gbar"><p class="gsum">${ME.created ? `joined ${MON[new Date(ME.created).getMonth()]} ${new Date(ME.created).getFullYear()}` : ''}</p>${isAdmin() ? `<button class="apill" data-view="admin">admin${ME.waitlist_new ? '<i class="abadge" aria-label="needs attention"></i>' : ''}</button>` : ''}</div>` : ''}${profileHTML()}`;
 }
 function profileHTML(){
   return `${colorCardHTML()}
@@ -49,10 +49,10 @@ const SLOCK_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="
 const privStat = on => `status: <b class="${on ? 'priv' : 'pub'}">${on ? 'private' : 'public'}<i class="sti">${on ? SLOCK_SVG : GLOBE_SVG}</i></b>`;
 // the note under the privacy switches: two plain lists, what other people can see and what only you can see.
 // the status above already says public or private, so this just spells out exactly where everything stands
-// longer, exact names on wider screens; phones keep the short ones so the note stays tidy
+// longer, exact names on wider screens; phones keep the short ones so the note stays tidy. the two lists are the whole note: what the privacy notice explains isn't said again here
 // each word in the two lists is its own piece (keyed by list + name), so flipping a switch can slide them around (hintFlip)
 // every word is its own piece, so a long item ("registration expiration date") wraps between its words instead of jumping to a new line whole.
-// words marked wl only show on wider screens (phones say "title" and "registration")
+// words marked wl only show on wider screens (phones say "title" and "registration date")
 const pwWord = (list, k, w, i) => `<span class="pw ${w.wl ? 'wl' : ''}" data-k="${list}:${k}#${i}">${w.t}</span>`;
 // the comma (or "and") after an item sticks to its last word (a line can only break after it) and has its own key: it slides with the word,
 // and fades only when it changes. a comma is keyed by the item it follows; the list's one "and" has a key of its own, so when an item comes or goes
@@ -60,8 +60,8 @@ const pwWord = (list, k, w, i) => `<span class="pw ${w.wl ? 'wl' : ''}" data-k="
 const pwList = (list, a) => a.map(([k, words], n) => {
   const ws = words || k.split(' ').map(t => ({t}));
   const sep = n < a.length - 2 ? ',' : n === a.length - 2 ? '&nbsp;and' : '';
-  // the words from the last one every screen shows (phones hide "no" in "title no") through the comma can't be split across lines
-  let g = ws.length - 1; if (sep) while (g > 0 && ws[g].wl) g--; else g = ws.length;
+  // the words from the last one every screen shows (phones hide "no" in "title no") through the comma can't be split across lines, nor can the list's last item (no word of it alone on a line)
+  let g = ws.length - 1; if (sep) while (g > 0 && ws[g].wl) g--; else g = 0;
   const piece = (w, i) => (i ? `<span class="${w.wl ? 'wl' : ''}"> </span>` : '') + pwWord(list, k, w, i);
   const free = ws.slice(0, g).map(piece).join(''), glued = ws.slice(g).map((w, j) => piece(w, g + j)).join('');
   return free + (sep || glued ? `<span class="pwg">${glued}${sep ? `<span class="pw psep" data-k="${list}:${sep === ',' ? k + '~' : '&and'}">${sep}</span>` : ''}</span>` : '') + (n < a.length - 1 ? ' ' : '');
@@ -72,12 +72,9 @@ const privHint = on => {
   // private: just the one line, what everyone else can still see
   if (on) return `<span class="pl"><i class="vis g"></i>others see:</span> your color and username only`;   // no periods in the note
   const shown = parts.filter(x => x[1]).map(x => [x[0]]), hidden = parts.filter(x => !x[1]).map(x => [x[0]]);
+  if (!ME.hide_sold) shown.push(['public sold prices']);   // (made public in a vehicle's editor: not one of the prices "hide prices" hides, so said beside the private ones)
   return `<span class="pl"><i class="vis g"></i>others see:</span> your ${pwList('s', shown)}`
-    + `<br><br><span class="pl"><i class="vis r"></i>only you see:</span> your ${pwList('h', [...hidden, ['sold prices', [{t: 'private'}, {t: 'sold'}, {t: 'prices'}]], ['vin'], ['title', [{t: 'title'}, {t: 'no', wl: 1}]], ['reg', [{t: 'registration'}, {t: 'expiration', wl: 1}, {t: 'date', wl: 1}]]])}`
-    // (a sold price made public in its vehicle's editor isn't one of the prices "hide prices" hides: said here, where those switches are)
-    + `<br><br>hide prices covers purchase and item prices: a sold price you make public still shows with its sold vehicle`
-    // (the one thing a plate can say of the registration: its stickers, a chip on the looks that wear them, show the month and the year and never the day)
-    + `<br><br>optional registration stickers can be turned on for certain plates: they show the month and year, never the date`;
+    + `<br><br><span class="pl"><i class="vis r"></i>only you see:</span> your ${pwList('h', [...hidden, ['sold prices', [{t: 'private'}, {t: 'sold'}, {t: 'prices'}]], ['vin'], ['title', [{t: 'title'}, {t: 'no', wl: 1}]], ['reg', [{t: 'registration'}, {t: 'expiration', wl: 1}, {t: 'date'}]]])}`;   // (the date, on every screen: a plate's stickers can show its month and year)
 };
 // a switch flipped: the word that's hidden (or shown) fades out of one list, the words after it slide over to close the gap,
 // the other list's words slide right to make room, and the word fades in right after "your"

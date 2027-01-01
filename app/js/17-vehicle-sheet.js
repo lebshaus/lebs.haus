@@ -318,8 +318,10 @@ function vehSheet(v, o){
       // list is as tall as the square. a narrow card (a phone) keeps the square full width with the matches opening under the name box
       const twoUp = (el, at) => { at = at || el; const ci = at.querySelector('.custin'), hin = at.querySelector('.hexin'), sq = at.querySelector('.svbox'); if (!ci || !at.querySelector('.ptsrow')) return () => {};   // (at: where the picker's square, hex and name are, when they've been moved out of it (the editor's "exterior color"))
         const nl = document.createElement('div'); nl.className = 'nlist'; nl.hidden = true; ci.append(nl);
-        const draw = (q, m) => { const all = (q || '').trim().length > 1 ? m : ptsHue(el._names), cur = el.dataset.pts || ''; nl._m = all; nl.scrollTop = 0;
-          nl.innerHTML = all.map((p, i) => `<button type="button" class="ptsopt${p[0] === cur ? ' on' : ''}" data-i="${i}"><i style="background:${ptsDot(p)}"></i>${esc(p[0])}</button>`).join('') || '<p class="ptsnone">not on our list. you can still name it</p>'; };
+        // (a box that holds the picked color's own name, one the list has, isn't searching: every name, at that color, as after a click on it. the exterior opens with the
+        // cursor in its box, and showed the car's own color alone, with none over or under it for the arrow keys to go to)
+        const draw = (q, m) => { const t = (q || '').trim().toLowerCase(), cur = el.dataset.pts || '', own = t === cur && ptsHue(el._names).some(p => p[0] === t), all = t.length > 1 && !own ? m : ptsHue(el._names); nl._m = all; nl.scrollTop = 0;
+          nl.innerHTML = all.map((p, i) => `<button type="button" class="ptsopt${p[0] === cur ? ' on' : ''}" data-i="${i}"><i style="background:${ptsDot(p)}"></i>${esc(p[0])}</button>`).join('') || '<p class="ptsnone">not on our list. you can still name it</p>'; mid(); };
         // the list always shows a whole number of names and half of the next one, whatever height the square leaves it: the half says there's more to scroll to, and nothing is
         // cut at a sliver. the names' rows give or take what that needs: the count is the one that keeps them nearest their own 42px (10 + 21 + 10 and the 1px line), so 37 to 47px
         // at four names and closer with more. the picked name is brought as near the middle as whole rows allow: the top row is never cut
@@ -343,7 +345,7 @@ function vehSheet(v, o){
         walkAdd(nl, walk);
         nl.addEventListener('pointermove', () => nl.classList.remove('kb'));   // (the pointer back on the list: its own hover grey again)
         // (picked: the whole list again, at the color picked)
-        nl.onclick = e => { const x = e.target.closest('.ptsopt'); if (!x || !el._choose) return; el._choose(nl._m[+x.dataset.i]); draw('', []); mid(); };
+        nl.onclick = e => { const x = e.target.closest('.ptsopt'); if (!x || !el._choose) return; el._choose(nl._m[+x.dataset.i]); draw('', []); };
         // a narrow card (a phone): no room for the square and the list side by side, so they take turns in the same place at the same height, and nothing else
         // moves when they trade. a word beside "basic colors" trades them: "names" while the square shows, "square" while the list does. it opens on the list (what a
         // phone had no way to see), or on the square when the color is one of the owner's own making, a hex with no name. the height is the square's own on a phone (as wide as it is, 318px at most), less whatever the card would hang over: the add
@@ -528,6 +530,7 @@ function vehSheet(v, o){
         else if (chip('pdt') && !chip('pdt').hidden && g('#vb')) { e.preventDefault(); open('pdt', true); setTimeout(cal, 60); } }); }
       { const pr = g('#vpr'); if (pr && HOST && ed) pr.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); pr.blur(); morph(() => { if (cur === 'ppr') open0('ppr', true, true); else purEval(); }); }); }
       // stripes, interior, wheels and brakes: the dots, and their + swaps them for the square, hex and name ("basic colors" swaps back)
+      walkPrune();   // (the arrow keys of editors that have closed: see walkAdd)
       ['pext', 'pwrp', 'pacc', 'ptrm', 'pint', 'pswh', 'psbk'].filter(id => g('#' + id)).forEach(id => { const el = g('#' + id), s = el.querySelector('.cswatch'), c = el.querySelector('.cust'), bk = el.querySelector('.pkb'); let adv = false;
         const fit = twoUp(el);
         const go = show => { if (show === adv) return; adv = show; bk.hidden = !show;

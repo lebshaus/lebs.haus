@@ -7,8 +7,9 @@ let A = null, aBusy = false;
 // opening admin marks everything seen on the server, so the answer carries when the admin last looked (seen) and whose invite code has run hot since (hot);
 // AN keeps the first of those for this visit to admin (a reload after a tap would otherwise clear the dots at once). a card's dot goes when its new rows are deleted, or on the next visit
 let AN = null;
-const aNew = k => !!AN && (k === 'people' ? (A.users || []).some(u => AN.hot.has(u.username)) : (A[k] || []).some(x => x.created > AN.seen));
-const aHead = (k, t) => aNew(k) ? `<h2 class="hnew">${t}<i class="mudot" aria-label="new"></i></h2>` : `<h2>${t}</h2>`;
+const bkLate = () => { const b = A && A.backup; return !!b && !!(b.late || b.cloud && b.cloud.late); };   // (a backup that has stopped: the server says so, backupLate)
+const aNew = k => k === 'backup' ? bkLate() : !!AN && (k === 'people' ? (A.users || []).some(u => AN.hot.has(u.username)) : (A[k] || []).some(x => x.created > AN.seen));
+const aHead = (k, t) => aNew(k) ? `<h2 class="hnew">${t}<i class="mudot" aria-label="${k === 'backup' ? 'needs attention' : 'new'}"></i></h2>` : `<h2>${t}</h2>`;
 let aAgain = false, aVer = 0;
 // a new invite is in the list as soon as the server has made it (at the top, where the list puts the newest), then admin is read again behind it: it waited
 // for that whole read, a few seconds (and a held name's invite for two saves and two reads)
@@ -23,8 +24,8 @@ async function loadAdmin(){
   const j = await api('admin').catch(() => ({ok: false, error: NO_REACH}));
   aBusy = false;
   if (aAgain) { aAgain = false; return loadAdmin(); }
-  // opening admin counts as seeing new waitlist requests, so the red badge on your profile dot goes away
-  if (j.ok) { A = j; aVer++; srcAsk(); if (typeof j.seen === 'number') { if (!AN) AN = {seen: j.seen, hot: new Set()}; (j.hot || []).forEach(u => AN.hot.add(u)); } if (ME && ME.waitlist_new) setMe(Object.assign({}, ME, {waitlist_new: 0})); if (view === 'admin' && !typingInMain()) render(); } else toast(j.error || 'couldn’t load');
+  // opening admin counts as seeing new waitlist requests, so the red badge on your profile dot goes away (all but a stopped backup's, which stays until a copy is made)
+  if (j.ok) { A = j; aVer++; srcAsk(); if (typeof j.seen === 'number') { if (!AN) AN = {seen: j.seen, hot: new Set()}; (j.hot || []).forEach(u => AN.hot.add(u)); } const w = bkLate() ? 1 : 0; if (ME && (ME.waitlist_new || 0) !== w) setMe(Object.assign({}, ME, {waitlist_new: w})); if (view === 'admin' && !typingInMain()) render(); } else toast(j.error || 'couldn’t load');
 }
 // keep the people count current while admin tools are open
 setInterval(async () => {
@@ -116,20 +117,23 @@ const pplOpen = new Set();
 // the row's own 10px of padding is under them: the last of the move uncovers only that). opening, they fade in as an opening card's insides do (.pin: gfade, .25s); shutting, they
 // are held in place (.hold) and fade evenly over the whole move (.pout), so they are gone exactly as the row is shut. (their own box grew before, its overflow hidden and its edge
 // on the buttons' feet: on the strong ease-out the buttons' last pixel came over the move's last 150ms, and they slid down 8px as they came)
+// the row grows by whole screen pixels, as the sort row does (--so and --dp, and a line of buttons is a whole number of them: styles.css), and the browser doesn't hold
+// the page to what is under it, as for a card (anchorOff). moved by part of a pixel, every row under it rounded its words and its dot on their own, and the words shifted
 function pplTog(li){
   const c = li.querySelector('.achips'), u = li.dataset.u, on = !li.classList.contains('open'); if (!c) return;
   if (on) pplOpen.add(u); else pplOpen.delete(u);
-  li.setAttribute('aria-expanded', on);
+  li.setAttribute('aria-expanded', on); anchorOff(VEH_MS + 200);
   const h0 = li.getBoundingClientRect().height;   // (where the row is now: mid-move too, when pressed again)
-  const end = () => { li.classList.remove('hold'); c.classList.remove('pin', 'pout'); li.style.height = li.style.overflow = li.style.transition = ''; };
+  const end = () => { li.classList.remove('hold'); c.classList.remove('pin', 'pout'); li.removeAttribute('style'); };
   end(); li.classList.toggle('open', on);
   if (SITE.cardanim === false || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const h1 = li.getBoundingClientRect().height;
   if (on) c.classList.add('pin'); else { li.classList.add('hold'); c.classList.add('pout'); }
-  li.style.overflow = 'hidden'; li.style.height = h0 + 'px'; li.getBoundingClientRect();
-  li.style.transition = `height ${VEH_MS}ms ${VEH_EASE}`; li.style.height = h1 + 'px';
-  afterTrans(li, 'height', end);
+  li.style.overflow = 'hidden'; li.style.height = `calc(${h0}px + round(var(--so) * ${h1 - h0}px, var(--dp)))`; li.getBoundingClientRect();   // (a browser without round() opens it at once)
+  li.style.transition = `--so ${VEH_MS}ms ${VEH_EASE}`; li.style.setProperty('--so', 1);
+  afterTrans(li, '--so', end);
 }
+const BKDOT = '<i class="rdot" aria-label="needs attention"></i>';   // (beside the line that needs the admin: the copy that is late, or the button that makes the key it is missing)
 // when a backup was made, as the backup card says it: "12/7, 3:17 am"
 const bkWhen = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ', ' + d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'}).toLowerCase(); };
 // (the backup card's "cloud copy" row: when the nightly copy was last saved into the site's storage bucket, on a site that has one. "last download with key" is the last one
@@ -191,14 +195,14 @@ function adminHTML(){
   <section class="card a-wl">${aHead('waitlist', `waitlist (${(A.waitlist || []).length})`)}${(A.waitlist || []).length ? `<ul class="list alist">${A.waitlist.map(w => `<li class="ai wli"><span class="t"><b><a href="https://instagram.com/${encodeURIComponent(w.ig)}" target="_blank" rel="noopener">@${esc(w.ig)}</a></b><small>${short(iso(new Date(w.created)))}, ${new Date(w.created).getFullYear()}${w.email ? (MAIL_OK.test(w.email) ? ` · <a class="wlem" href="mailto:${esc(w.email)}">${esc(w.email)}</a>` : ' · ' + esc(w.email)) : ''}</small>${w.name || w.color ? `<span class="wlwant">${w.color && /^#[0-9a-f]{3}$/.test(w.color) ? `<i class="wlwd" style="background:${w.color}"></i>${esc(w.color)}` : ''}${w.name && w.color ? ' · ' : ''}${w.name ? 'wants @' + esc(w.name) : ''}</span>` : ''}<span class="wlmsg">${esc(w.msg)}</span></span><button class="xdel" data-act="wldel" data-id="${w.id}" data-ig="${esc(w.ig)}" aria-label="remove @${esc(w.ig)} from the waitlist">${XSVG}</button></li>`).join('')}</ul>` : '<p class="hint">no requests right now. they show up here when someone joins from the sign up page.</p>'}</section>
   <section class="card a-fb">${aHead('feedback', `feedback (${(A.feedback || []).length})`)}${(A.feedback || []).length ? `<ul class="list alist">${A.feedback.map(f => `<li class="ai wli">${f.username ? dot(f.color, '', f.username) : ''}<span class="t"><b>${f.username ? `<a class="ulink" href="/@${esc(f.username)}" data-act="auser" data-u="${esc(f.username)}">@${esc(f.username)}</a>` : 'a deleted account'}</b><small>${short(iso(new Date(f.created)))}, ${new Date(f.created).getFullYear()}</small><span class="wlmsg">${esc(f.msg)}</span></span><button class="xdel" data-act="fbdel" data-id="${f.id}" aria-label="remove this feedback">${XSVG}</button></li>`).join('')}</ul>` : '<p class="hint">nothing yet. it shows up here when someone taps “submit feedback” on their profile.</p>'}</section>
   <section class="card a-pr">${aHead('plates', `plate requests (${(A.plates || []).length})`)}${(A.plates || []).length ? `<ul class="list alist">${A.plates.map(r => `<li class="ai wli">${r.username ? dot(r.color, '', r.username) : ''}<span class="t"><b>${esc(r.state)}</b><small>${short(iso(new Date(r.created)))}, ${new Date(r.created).getFullYear()}${r.username ? ` · <a class="ulink" href="/@${esc(r.username)}" data-act="auser" data-u="${esc(r.username)}">@${esc(r.username)}</a>` : ''}</small><span class="wlmsg">${esc(r.name)}</span></span><button class="xdel" data-act="prdel" data-id="${r.id}" aria-label="remove this plate request">${XSVG}</button></li>`).join('')}</ul>` : '<p class="hint">no requests right now. they show up here from “request a plate” on the plates page.</p>'}</section>   ${''/* (always there, as the waitlist and feedback are: an empty one says where its rows come from) */}
-  <section class="card prof vers bk a-bk"><h2 class="sechead">backup</h2>
+  <section class="card prof vers bk a-bk">${aHead('backup', 'backup')}
     <div class="row"><button class="rowbtn" data-act="bdl">download backup now</button></div>
-    ${A.backup && (A.backup.key || A.backup.last) ? `<div class="row"><span class="k wide">last download with key</span><span class="v">${A.backup.last ? bkWhen(A.backup.last) : 'none yet'}</span></div>` : ''}${A.backup && A.backup.size ? `
+    ${A.backup && (A.backup.key || A.backup.last) ? `<div class="row"><span class="k wide">last download with key${A.backup.late && A.backup.key ? BKDOT : ''}</span><span class="v">${A.backup.last ? bkWhen(A.backup.last) : 'none yet'}</span></div>` : ''}${A.backup && A.backup.size ? `
     <div class="row"><span class="k wide">size</span><span class="v">${A.backup.size < 1048576 ? Math.max(1, Math.round(A.backup.size / 1024)) + ' kb' : (A.backup.size / 1048576).toFixed(1) + ' mb'}</span></div>` : ''}${A.backup && A.backup.cloud ? `
-    <div class="row"><span class="k wide">cloud copy</span><span class="v">${A.backup.cloud.last ? bkWhen(A.backup.cloud.last) : 'none yet'}</span></div>` : ''}
+    <div class="row"><span class="k wide">cloud copy${A.backup.cloud.late ? BKDOT : ''}</span><span class="v">${A.backup.cloud.last ? bkWhen(A.backup.cloud.last) : 'none yet'}</span></div>` : ''}
     <div class="row"><span class="k wide">encryption</span><span class="v">${A.backup && A.backup.kid ? (A.backup.pq ? 'on · post-quantum' : 'on · rsa only') : 'off'}</span></div>${A.backup && A.backup.kid ? `<div class="row"><span class="k wide">key</span><span class="v">${esc(A.backup.kid.slice(0, 8))}</span></div>` : ''}
     <div class="row"><button class="rowbtn" data-act="benc">${A.backup && A.backup.kid ? 'make a new encryption key' : 'turn on encryption'}</button></div>
-    <div class="row"><button class="rowbtn" data-act="bkey">${A.backup && A.backup.key ? 'replace download key' : 'make download key'}</button></div>
+    <div class="row"><button class="rowbtn" data-act="bkey">${A.backup && A.backup.key ? 'replace download key' : 'make download key' + (A.backup && A.backup.late ? BKDOT : '')}</button></div>
   </section>
   </div></div>`;
 }
