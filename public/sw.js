@@ -1,5 +1,5 @@
-const CACHE = 'site-v2074';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './favicon-32.png', './favicon-64.png', './fonts/inter.woff2', './built/app-bc40b8f9e006.css', './built/app-c77cd5de6c03.js'];
+const CACHE = 'site-v2103';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './favicon-32.png', './favicon-64.png', './fonts/inter.woff2', './built/app-0763014bcb4f.css', './built/app-271662fa0993.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));

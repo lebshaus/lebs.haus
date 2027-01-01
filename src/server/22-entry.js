@@ -74,17 +74,10 @@ const worker = {
       try { return await api(req, env, url); }
       catch (e) { console.error(e && e.stack || e); return err('server error', 500); }   // (what went wrong goes to the server's own log, not out in the answer)
     }
-    // the home-screen icon: one flat icon for every iphone. the system adds its own glass to a bookmark's icon where it has one, so an icon with glass drawn into
-    // it got the effect twice. it was picked by the version of ios that asked (a glass one for 26, another for 27). iphones fetch this on their own when adding to the
-    // home screen (without running the page), and also try this standard address, so it's answered by the server
-    if (/^\/apple-touch-icon(-precomposed)?(-180x180)?\.png$/.test(url.pathname) && get) {
-      const f = '/icon-180-classic.png';
-      let res = await env.ASSETS.fetch(new Request(new URL(f, url), req));
-      if (!res.ok) res = await env.ASSETS.fetch(new Request(new URL('/icon-180.png', url), req));   // (a site with one icon has no other versions to pick from)
-      const out = new Response(res.body, res);
-      out.headers.set('Cache-Control', 'no-cache');
-      return out;
-    }
+    // the home screen icon: one flat icon for every phone, which adds its own glass where it has any. phones fetch it on their own, without running the page, when adding
+    // to the home screen, and also try these standard addresses, so they're answered by the server
+    // one file, and its answer passed on as it is: a phone asking again is told "not changed" (a 304), which was taken for a missing file and answered with another icon
+    if (/^\/apple-touch-icon(-precomposed)?(-180x180)?\.png$/.test(url.pathname) && get) return env.ASSETS.fetch(new Request(new URL('/icon-180.png', url), req));
     // lebs.haus/plates is the page of every plate: the app itself, which draws it
     if (/^\/plates\/$/i.test(url.pathname)) return Response.redirect(new URL('/plates', url), 301);   // (the page's pictures are found relative to /plates)
     if (/^\/plates$/i.test(url.pathname) && get)

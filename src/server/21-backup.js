@@ -65,6 +65,11 @@ async function sealBackup(spki, data){
   const out = new Uint8Array(head.length + 12 + ct.length); out.set(head, 0); out.set(iv, head.length); out.set(ct, head.length + 12);
   return out.buffer;
 }
+// a backup that has stopped, for the admin's red dot: its last copy is over two days old, so a night went by without one. key: the copies a computer fetches with the download
+// key, which have also stopped as soon as that key is gone (a new admin password cancels it). past the days copies are kept (BACKUP_DAYS) it was given up, and stops asking.
+// cloud: the nightly copy in the storage bucket. one that has never been made isn't late
+const backupLate = (bk, env) => { const age = t => t ? now() - t : 0, k = age(+bk.backup_last), two = 2 * 864e5;
+  return { key: k > 0 && k < BACKUP_DAYS * 864e5 && (!bk.backup_key || k > two), cloud: !!env.BACKUPS && age(+bk.backup_cloud_last) > two }; };
 // post-quantum sealed backups (hybrid). the admin's key is two key pairs made by tools/backup/key.js on the admin's own computer: RSA-3072 (OAEP, SHA-256) and
 // ML-KEM-1024 (FIPS 203, the NSA's CNSA 2.0 choice); the server holds only the two public halves (settings backup_pub and backup_pq). each backup gets a random 32 bytes
 // wrapped with RSA and a 32-byte secret from ML-KEM, and its AES-256-GCM key is HKDF-SHA-384 of the two together, so it stays sealed while either of the two holds. the file is

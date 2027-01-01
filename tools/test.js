@@ -131,8 +131,8 @@ function pageLoad(storage, opt = {}){
   if (!f) throw new Error('no built page in ' + dir + ': build first (node tools/build.js)');
   let js = fs.readFileSync(path.join(dir, f), 'utf8'); const at = js.lastIndexOf('\nboot();');
   if (at < 0) throw new Error('the built page doesn’t end by calling boot()');
-  const hand = ['pillLight', 'engSteps', 'trnSteps', 'csvGarage', 'garageCsv', 'garageVs', 'garageLocked', 'csvFit', 'CSV_BYTES', 'CSV_DEALER', 'vPushAll', 'vOps', 'vDone', 'vClear', 'saveNow', 'OPS_MEM', 'OPS_PRE', 'KEY', 'SITE_ID', 'plateTop', 'plateCls', 'normVeh', 'REG_CHIP', 'regChip', 'sugOf', 'ptsAll', 'intAll', 'wheelPts', 'makeOwn', 'csvFields', 'EXT_COLORS', 'INT_COLORS', 'WHEEL_PTS', 'PTS', 'nameHex', 'xHex', 'paintLine', 'unitOf', 'unitFit', 'unitEg', 'vehCard', 'openVeh', 'paintTwo', 'agCands', 'agText', 'agKey', 'agColorKey', 'agVinOf', 'agChip', 'agNext', 'csvLinks', 'csvOrder', 'applyLocal', 'garageOrder', 'sortVeh', 'saveOrder', 'unitPlace', 'csvView', 'isCA', 'userGet', 'uCache', 'U_AGAIN', 'U_SPREAD', 'openUser', 'csvTpl', 'tagMoves', 'vChanged', 'CRY'];   // (each by typeof: one an older copy lacks is missing, not an error)
-  js = js.slice(0, at) + '\nglobalThis.__t = { ' + hand.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + ', S: () => S, site: s => { SITE = s; } };' + js.slice(at + '\nboot();'.length);
+  const hand = ['freshBusy', 'pillLight', 'engSteps', 'trnSteps', 'csvGarage', 'garageCsv', 'garageVs', 'garageLocked', 'csvFit', 'CSV_BYTES', 'CSV_DEALER', 'vPushAll', 'vOps', 'vDone', 'vClear', 'saveNow', 'OPS_MEM', 'OPS_PRE', 'KEY', 'SITE_ID', 'plateTop', 'plateNum', 'plateCls', 'PLATE_STYLES_ALL', 'OPT_IN', 'allPlates', 'plateOn', 'plateKey', 'STATES', 'PROV', 'styleFor', 'normVeh', 'REG_CHIP', 'regChip', 'sugOf', 'ptsAll', 'ptsMatch', 'MAKE_PTS', 'PROG_WORDS', 'progFor', 'progSplit', 'intAll', 'wheelPts', 'makeOwn', 'csvFields', 'EXT_COLORS', 'INT_COLORS', 'WHEEL_PTS', 'PTS', 'nameHex', 'xHex', 'paintLine', 'unitOf', 'unitFit', 'unitEg', 'vehCard', 'openVeh', 'paintTwo', 'agCands', 'agText', 'agKey', 'agColorKey', 'agVinOf', 'agChip', 'agNext', 'csvLinks', 'csvOrder', 'applyLocal', 'garageOrder', 'sortVeh', 'saveOrder', 'unitPlace', 'csvView', 'isCA', 'userGet', 'uCache', 'U_AGAIN', 'U_SPREAD', 'openUser', 'csvTpl', 'tagMoves', 'vChanged', 'CRY', 'toggleSort', 'sortShut', 'dragMode', 'eggRoofs', 'H_WALLS', 'privHint', 'setMe', 'eggHousePool', 'eggHueGap', 'cdist', 'houseSVG', 'allIn'];   // (each by typeof: one an older copy lacks is missing, not an error)
+  js = js.slice(0, at) + '\nglobalThis.__t = { ' + hand.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + ', S: () => S, site: s => { SITE = s; }, egg: k => { houseKeep = k; } };' + js.slice(at + '\nboot();'.length);
   // (lower: the page as a site that lowercases (true) or keeps capitals (false), whatever this copy's own site.json says; left out, as this copy is built. it only
   // ever turned lowercase off, so on a copy that keeps capitals the checks of lowercasing failed)
   if (opt.lower !== undefined) { const at2 = js.indexOf('SITE_ID = {'), m = at2 < 0 ? null : /"lowercase":(true|false)/.exec(js.slice(at2));
@@ -359,6 +359,32 @@ function pageCheck(){
       ok(n({ plate_style: 'caregistration', reg_tag: '2026-09' }).plateStyle === 'caregistration' && has(top('california', 'caregistration', n({ plate_style: 'caregistration', reg_tag: '2026-09' }).regTag)), 'a car saved with the old registration look still draws its stickers'); }
   }
 
+  // a star typed before a california number, with a space after it, stands apart at the plate's left (.far); any other star stays where it was typed
+  if (t.plateNum && t.plateCls) {
+    group = 'the page: a star before a number';
+    const num = (txt, st, style) => t.plateNum(txt, t.plateCls(style || '', st)), star = '<i class="pstar" aria-label="star"></i>';
+    ok(num('★ 1234', 'california') === `<span class="far">${star}\u00a0</span>1234` && num('★ 1234', 'california', 'caregistration') === num('★ 1234', 'california'), 'on california\'s own plate it stands apart, the number after it as typed', num('★ 1234', 'california'));
+    ok(num('★1234', 'california') === star + '1234' && num('AB★123', 'california') === `AB${star}123` && num('1234 ★', 'california') === `1234\u00a0${star}` && num('★', 'california') === star && num('8ABC123', 'california') === '8ABC123', 'with no space, in the middle, at the end or alone it stays beside the number');
+    ok([['california', 'cablue'], ['california', 'basic'], ['texas', ''], ['oklahoma', 'okstar'], ['wisconsin', '']].every(([st, look]) => num('★ 1234', st, look) === `${star}\u00a01234`), 'and so it does on every other look and state');
+    ok(num('★ 1<2', 'california').endsWith('</span>1&lt;2'), 'what follows it is escaped');
+  }
+
+  // every look a state can pick is drawn: its class has a rule in the stylesheet, and each picture the stylesheet names is there (basic is the plain white plate, and
+  // california's registration look is its own plate with the stickers on: neither has a rule)
+  if (t.PLATE_STYLES_ALL && t.plateCls) {
+    group = 'the page: plate looks';
+    const dir = path.join(DIR, 'public/built'), css = fs.readFileSync(path.join(dir, fs.readdirSync(dir).find(n => /^app-[0-9a-f]+\.css$/.test(n))), 'utf8'), places = t.STATES.concat(Object.keys(t.PROV));
+    const cls = places.flatMap(st => t.PLATE_STYLES_ALL.filter(x => t.styleFor(x, st)).map(x => [st, x[0], t.plateCls(x[0], st).split(' ').pop()])), bare = [...new Set(cls.filter(x => x[2] && !['basic', 'caregistration'].includes(x[1]) && !new RegExp('\\.' + x[2] + '(?![\\w-])').test(css)).map(x => x.join(' ')))];
+    ok(cls.length > 150 && !bare.length, 'each has a rule of its own in the stylesheet', bare);
+    const pics = [...new Set(css.match(/\/plates\/[\w.-]+/g) || [])], gone = pics.filter(p => !fs.existsSync(path.join(DIR, 'public', p)));
+    if (fs.existsSync(path.join(DIR, 'app/css/styles.css'))) ok(pics.length > 20 && !gone.length, 'and every picture it names is there', gone);   // (a build laid over this one keeps no pictures of its own)
+    const rose = look => /psep rose/.test(t.plateNum('ABC 1234', t.plateCls(look, 'alberta')));
+    ok(rose('') && !rose('abrose') && [['ohio', 'ohpride'], ['alabama', 'albeach'], ['pennsylvania', 'pakeystone'], ['south carolina', 'scpalmetto'], ['south carolina', 'scliberty'], ['alberta', 'abrose']].every(([st, k]) => t.plateCls(k, st) !== t.plateCls('', st)), 'a plate its state has replaced is a look apart from the present one (alberta’s rose is the present one’s alone)');
+    // (the home page's random plates: the ones for old cars, off-road and electric vehicles and motorcycles are real looks, and out until they are checked in admin)
+    const every = t.allPlates(true).map(([st, l]) => t.plateKey(st, l)), rand = t.allPlates().map(([st, l]) => t.plateKey(st, l)), k = 'wisconsin|wicollector';
+    ok(t.OPT_IN.includes(k) && t.OPT_IN.every(x => every.includes(x) && !rand.includes(x) && !t.plateOn(x, {})) && t.plateOn(k, { onplates: [k] }) && t.plateOn('new york|nygold', {}), 'the home page’s random plates leave out the ones only some vehicles wear, until they are checked', t.OPT_IN.filter(x => !every.includes(x) || rand.includes(x)));
+  }
+
   group = 'the page: a copy that keeps capitals';
   let k; try { k = pageLoad(pageStore(), { lower: false }); } catch (e) { ok(false, 'the page loads with "lowercase": false', e.message); }
   if (k) { const S = k.S(); S.meta.owner = 'copy'; S.g = { vehicles: [{ id: 'v1', name: '2016 Porsche 911 R', paint: '#4a6f8c', paint_name: 'pts meissen blue', specs: { engine: '4.0L Flat-6', transmission: '6-Speed Manual' }, items: [{ id: 'i1', name: 'Front PPF', price: 1800, date: '2017-03-01' }] }] };
@@ -445,7 +471,7 @@ async function retryCheck(){
 function serverLoad(){
   let js = fs.readFileSync(path.join(DIR, 'src/worker.js'), 'utf8'); const at = js.lastIndexOf('\nexport default worker;');
   if (at < 0) throw new Error('the built server doesn’t end with "export default worker;"');
-  js = js.slice(0, at) + '\nglobalThis.__s = { applyOps, garageOf, ensureSchema, worker };' + js.slice(at + '\nexport default worker;'.length);
+  js = js.slice(0, at) + '\nglobalThis.__s = { applyOps, garageOf, ensureSchema, backupLate, worker };' + js.slice(at + '\nexport default worker;'.length);
   const g = { console, crypto: globalThis.crypto, TextEncoder, TextDecoder, URL, URLSearchParams, Response, Request, Headers, atob, btoa, structuredClone, setTimeout, clearTimeout, fetch: () => Promise.reject(new Error('no network here')) };
   g.globalThis = g; require('vm').runInNewContext(js, g, { filename: 'src/worker.js' });
   return g.__s;
@@ -462,6 +488,15 @@ const d1Of = (sq, hold) => {   // (d1's few calls over a sqlite database. hold: 
   return { prepare: sql => st(sql), exec: async sql => { ask(); sq.exec(sql); return {}; },
     batch: async list => { if (hold) await hold; ask(); sq.exec('BEGIN'); try { const out = list.map(s => s.now()); sq.exec('COMMIT'); return out; } catch (e) { sq.exec('ROLLBACK'); throw e; } } };
 };
+// when a backup counts as stopped (the admin's red dot): the built server's own backupLate, at different ages
+function lateCheck(){
+  group = 'a backup that has stopped';
+  const sv = serverLoad(), t = Date.now(), H = 36e5, D = 24 * H, on = { BACKUPS: {} };
+  const L = (key, last, cloud, env = on) => { const r = sv.backupLate({ backup_key: key ? 'h' : undefined, backup_last: last == null ? undefined : String(t - last), backup_cloud_last: cloud == null ? undefined : String(t - cloud) }, env); return (r.key ? 'K' : '-') + (r.cloud ? 'C' : '-'); };
+  const got = { fresh: L(1, H, H), nearly: L(1, 47 * H, 47 * H), 'the computer': L(1, 49 * H, H), 'the bucket': L(1, H, 49 * H), 'no key since': L(0, H, H), never: L(1, null, null), 'by hand only': L(0, null, H), 'given up': L(1, 31 * D, H), 'given up, no key': L(0, 31 * D, H), 'the bucket, long ago': L(1, H, 90 * D), 'no bucket': L(1, H, 90 * D, {}) };
+  const want = { fresh: '--', nearly: '--', 'the computer': 'K-', 'the bucket': '-C', 'no key since': 'K-', never: '--', 'by hand only': '--', 'given up': '--', 'given up, no key': '--', 'the bucket, long ago': '-C', 'no bucket': '--' };
+  ok(JSON.stringify(got) === JSON.stringify(want), 'a copy over two days old has stopped, and so has one whose download key is gone; not one never made, nor a computer’s given up over 30 days ago, nor a site with no bucket', got);
+}
 async function raceCheck(){
   group = 'sold prices: two saves at once, and changes in a row';
   let Sql = null; { const w = process.emitWarning; process.emitWarning = (x, ...a) => /sqlite/i.test(String(x)) ? undefined : w.call(process, x, ...a); try { Sql = require('node:sqlite').DatabaseSync; } catch (e) {} finally { process.emitWarning = w; } }
@@ -680,6 +715,23 @@ function colorCheck(){
     ok(/3m satin black wrap/.test(b.head) && !/exterior/.test(b.ks), 'a wrap over a paint with no name: the wrap still under the name, no exterior row', b.ks);
     const c = card(dw({ id: 'dwrap3', paint: '#0b0b0d', paint_name: 'nero test', interior: '#c9b394', interior_name: 'sabbia test' }));
     ok(c.ks === 'interior,miles,wheels,engine,brakes,trans' && /nero test/.test(c.head), 'a dealer’s car with no wrap: its paint under the name, no exterior row', c.ks); }
+  // a garage's "all in": what its current vehicles and their items came to, said only where more than half of those vehicles have a purchase price
+  if (t.allIn && t.normVeh) {
+    const g = ps => t.allIn(ps.map((p, i) => t.normVeh({ id: 'va' + i, name: '2004 volvo v70r', status: 'active', price: p, items: i ? [] : [{ id: 'ia', name: 'tires', price: 400 }] })));
+    const yes = [[1000], [1000, null, 2000], [null, 1000, 2000], [null, 1000, 1000, null, 1000]].map(g), no = [[], [null], [0], [1000, null], [1000, null, null], [1000, null, null, 2000, null], [null, 1000, 2000, null]].map(g);
+    ok(JSON.stringify(yes) === JSON.stringify([' · $1,400 all in', ' · $3,400 all in', ' · $3,400 all in', ' · $3,400 all in']), 'a garage where more than half of the vehicles have a price says what they all came to, items too', yes);
+    ok(no.every(x => x === ''), 'one where half of them or fewer have one says no total', no); }
+  // a black interior is told by its dot, not its name: never on a shut card, always in the opened one's interior row
+  if (t.normVeh && t.vehCard && t.openVeh) {
+    const car = (interior, interior_name, x) => t.normVeh(Object.assign({ id: 'vblk', name: '2014 mercedes-benz g550', paint: '#b3b59f', paint_name: 'test green', interior, interior_name, bought: '2020-11-10', status: 'active', items: [] }, x || {}));
+    const draw = (v, on) => { t.openVeh.vblk = on; const h = t.vehCard(v, {}); t.openVeh.vblk = false; return h; }, times = (h, n) => h.split('>' + n + '<').length - 1;
+    for (const [hex, n, x] of [['#191c1d', 'ebony'], ['#121210', 'nero'], ['#0a0a0a', 'basalt black'], ['#111111', 'black dakota leather, blue stitching'], ['#3a3a3a', 'black leather'], [null, 'black nappa leather'], ['#191c1d', 'ebony/ebony'], ['#111111', 'black/black'], ['#111111', 'nero/ebony', { interior2: '#1a1a1a' }]]) {
+      const v = car(hex, n, x), shut = draw(v, false), o = draw(v, true);
+      ok(!shut.includes(n) && times(o, n) === 1 && o.includes('<span class="k">interior</span>'), `a black interior (${n}, ${hex}) isn’t on the shut card, and is the opened one’s interior row, once`, [shut.includes(n), times(o, n)]); }
+    for (const [hex, n, x] of [['#38261e', 'truffle brown'], ['#0f1a3a', 'midnight blue'], ['#34363a', 'charcoal test'], ['#270c15', 'claret'], ['#001226', 'oxford blue'], ['#3b0d17', 'black cherry'], ['#111111', 'black/red'], ['#111111', 'nero/rosso', { interior2: '#b3202a' }]]) ok(draw(car(hex, n, x), false).includes('>' + n + '<'), `an interior that isn’t black (${n}, ${hex}) is still on the shut card`);
+    ok(/designo<\/b><\/span>black</.test(draw(car('#111111', 'designo black'), false)), 'a black interior with a program’s pill is still on the shut card, its pill with it');
+    const st = draw(car('#191c1d', 'ebony', { accent: '#f7822c', accent_name: 'epic orange', accent_kind: 'stripes' }), true), dup = (/<ul class="list parts pdup">.*?<\/ul>/s.exec(st) || [''])[0];
+    ok(/epic orange/.test(dup) && !/ebony/.test(dup), 'the opened card keeps the whole color line for a shut one that left its stripes out, with no black interior in it', dup.slice(0, 200)); }
   // a two-tone interior's two saved colors, and the color of a dealer's own row: drawn, and through a csv and back
   { set({ e: [], i: [], w: [] });
     const raw = { id: 'vtwo', name: '2023 lamborghini urus performante', paint: '#f2c230', paint_name: 'giallo auge', interior: '#1c2731', interior2: '#fd3c41', interior_name: 'black/red', status: 'active' };
@@ -733,6 +785,50 @@ function colorCheck(){
     S.g = { vehicles: [{ id: 'vtt1', name: '1941 cadillac imperial series 75 limousine', paint: own, paint2: own2, paint_name: 'brandywine/plum test', status: 'active', items: [] }, { id: 'vtt2', name: '1941 cadillac test two', paint: own, paint_name: 'brandywine/black', status: 'active', items: [] }] };
     const back = t.csvGarage(t.garageCsv(t.garageVs())).cars.map(c => t.csvFields(c, false)); S.g = was;
     ok(back.length === 2 && back[0].paint === own && back[0].paint2 === own2 && back[0].paint_name === 'brandywine/plum test' && back[1].paint === own && !back[1].paint2 && back[1].paint_name === 'brandywine/black', 'a two-tone paint’s two colors come back from a download as they went', back.map(f => [f.paint, f.paint2, f.paint_name])); }
+  // a name picked from the list never switches a program's pill on ("pts", "individual", "ad personam"...), on any make's car: a maker's list says what its program offers, not
+  // how this car was ordered, so only its owner says it. a listed color brings its hex and its paint code, no program
+  { group = 'the page: a color’s program'; set({ e: [], i: [], w: [] });
+    const W = new Set(t.PROG_WORDS), mks = ['', ...Object.keys(t.MAKE_PTS)], by = mks.flatMap(mk => t.ptsAll(mk).filter(p => p.slice(1).some(x => W.has(x)) || t.progSplit(p[0], '2019 ' + (mk || 'porsche') + ' test')[0]).map(p => [mk, p[0]]));
+    ok(mks.length > 10 && [['', 'speed yellow'], ['bmw', 'laguna seca blue'], ['audi', 'nogaro blue pearl effect'], ['lamborghini', 'viola pasifae'], ['mercedes', 'night black magno']].every(([mk, n]) => t.ptsAll(mk).some(p => p[0] === n)) && !by.length, 'no color in the list brings a program’s word with it, in its name or beside it, on any make’s car', by.slice(0, 5));
+    const src = fs.readFileSync([DIR, path.join(DIR, '..')].map(d => path.join(d, 'app/js/14-colors.js')).find(f => fs.existsSync(f)), 'utf8'), pick = src.slice(src.indexOf('const choose = p =>'), src.indexOf('const own = () =>'));
+    ok(pick.length > 200 && !/flagon|_flagBtns|_flagChange/.test(pick), 'and picking one leaves the pill as it was', pick.length);
+    const w = n => t.progFor(n, 'paint'); ok([w('2002 bmw m3'), w('2000 – 2007 bmw f650gs'), w('2019 mercedes-benz g63'), w('2023 mercedes-benz g63'), w('1969 – 1973 porsche 911s')].join() === 'individual,individual,designo,manufaktur,pts', 'the pill to press offers the car’s own make’s word, a home page car with a range of years too', w('2000 – 2007 bmw f650gs'));
+    const by1 = c => (t.ptsMatch(c)[0] || [])[0]; ok(by1('m2a') === 'lava orange' && by1('q0l4') === 'arancio anthaeus' && by1('448') === 'laguna seca blue', 'a paint code typed whole still finds its paint, on a car of another make too', ['m2a', 'q0l4', '448'].map(by1)); }
+  // the color lists' arrow keys, with a stand-in for the page's keys: an editor's lists are made before it is on the page, and each keeps its own; closed, or another opened after it, none is left
+  { group = 'the page: a color list’s arrow keys';
+    const src = fs.readFileSync([DIR, path.join(DIR, '..')].map(d => path.join(d, 'app/js/09-vehicles.js')).find(f => fs.existsSync(f)), 'utf8'), at = src.indexOf('let WALKS = []');
+    const on = new Set(), k = new Function('document', src.slice(at, src.indexOf('\n', src.indexOf('function walkAdd('))) + '\nreturn { walkAdd, walkPrune };')({ addEventListener: (e, f) => on.add(f), removeEventListener: (e, f) => on.delete(f) });
+    const editor = () => { const l = ['exterior', 'interior', 'wheels', 'brakes'].map(() => ({ nl: { isConnected: false }, f: () => 0 })); k.walkPrune(); l.forEach(x => k.walkAdd(x.nl, x.f)); return l; }, show = (l, y) => l.forEach(x => { x.nl.isConnected = y; });
+    const a = editor(), n0 = on.size; show(a, true); k.walkPrune(); ok(n0 === 4 && on.size === 4, 'every part of an editor keeps its arrow keys, not the last one made alone', [n0, on.size]);
+    show(a, false); const b = editor(); ok(on.size === 4 && b.every(x => on.has(x.f)), 'one closed and another opened: only the open one’s are left', on.size);
+    show(b, true); show(b, false); k.walkPrune(); ok(on.size === 0, 'and closed, none is left holding it', on.size);
+    const ed = fs.readFileSync([DIR, path.join(DIR, '..')].map(d => path.join(d, 'app/js/17-vehicle-sheet.js')).find(f => fs.existsSync(f)), 'utf8'), i1 = ed.indexOf('walkPrune();'), i2 = ed.indexOf('const fit = twoUp(el)'); ok(i1 > 0 && i1 < i2, 'an editor clears the closed ones’ before its lists are made', [i1, i2]); }
+  // the sort row goes when a vehicle is added or edited or an item is opened: left open on custom, a car just added was edited with its dots showing, and a press on them moved it
+  { group = 'the page: sort, while something is added or edited';
+    t.toggleSort(); const on = t.dragMode(); t.sortShut(); const off = t.dragMode(); t.sortShut(); ok(on === true && off === false && t.dragMode() === false, 'open on custom it has the dots, put away it has none, and putting it away again doesn’t open it', [on, off, t.dragMode()]);
+    const fn = (f, n) => { const src = fs.readFileSync([DIR, path.join(DIR, '..')].map(d => path.join(d, 'app/js', f)).find(x => fs.existsSync(x)), 'utf8'), i = src.indexOf('\nfunction ' + n + '('), e = src.indexOf('\n}\n', i); return i < 0 ? '' : src.slice(i, e); };
+    const add = fn('16-vehicle-side-cards.js', 'inlMerge').split('inlBusy = false; sortShut();').length - 1, ed = fn('17x-edit-in-the-card.js', 'vedOpen'), it = fn('17y-item-in-the-card.js', 'iedOpen'), at = ed.indexOf('sortShut();');
+    ok(add === 2, 'adding a vehicle puts it away once the add card is up, with motion or without', add); ok(at > 0 && at < ed.indexOf('vedRun('), 'editing one does before the editor’s room is measured', at); ok(it.includes('sortShut();'), 'and so does opening an item'); }
+  // the note under the profile's privacy switches: two lists, and nothing said twice or in the wrong one
+  { group = 'the page: the privacy note';
+    const names = { hide_prices: 'prices', hide_owned: 'time owned', hide_items: 'items', hide_plates: 'plates', hide_sold: 'sold vehicles' }, keys = Object.keys(names), bad = [];
+    const say = h => h.replace(/<br>/g, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').split(/\n+/), has = (list, x) => new RegExp('(your|,|and) ' + x + '(,| and|$)').test(list);
+    for (let n = 0; n < 32; n++) { const on = k => !!(n >> keys.indexOf(k) & 1); t.setMe({ username: 'note', ...Object.fromEntries(keys.map(k => [k, on(k)])) });
+      const said = say(t.privHint(false)), [see, own] = said;
+      if (said.length !== 2 || keys.some(k => has(on(k) ? see : own, names[k]) || !has(on(k) ? own : see, names[k])) || has(see, 'public sold prices') === on('hide_sold') || !['private sold prices', 'vin', 'title no', 'registration expiration date'].every(x => has(own, x) && !has(see, x))) bad.push(said); }
+    ok(!bad.length, 'whatever is hidden, each thing is in the one list it belongs in, public sold prices with the sold vehicles they show with', bad.slice(0, 2));
+    ok(say(t.privHint(true)).join() === 'others see: your color and username only', 'a private garage says the one line', say(t.privHint(true))); t.setMe(null); }
+  // a page left open loads a newer version of itself when it's come back to, but not with the easter egg up: it took the egg away, and anything a site's own extra had on with it
+  { group = 'the page: coming back to it'; const rest = t.freshBusy(); t.egg({}); const up = t.freshBusy(); t.egg(null);
+    ok(rest === false && up === true && t.freshBusy() === false, 'a page doesn’t load a newer version of itself while the easter egg is up, and does once it’s gone', [rest, up]); }
+  // the easter egg: the name turns into one color, and the gable over it was sometimes that same one
+  { group = 'the page: the easter egg’s colors';
+    const pal = t.eggHousePool(), near = (a, b) => t.cdist(a, b) <= 60, bad = [], pale = [];
+    for (const one of pal) for (let i = 0; i < 60; i++) { const [g, r] = t.eggRoofs(one); if (!g || !r || near(g, one) || near(r, one) || near(g, r) || t.eggHueGap(g, one) < 30) bad.push([one, g, r]); }
+    ok(!bad.length, 'whatever color the name becomes, its gable and its roof are clearly other ones, and not each other’s', bad.slice(0, 3));
+    for (const wall of t.H_WALLS) for (let i = 0; i < 90; i++) { const f = [...t.houseSVG(i % 3 ? 130 : 80, 48.4, { roofH: 48.4, flatH: 40.6, gableW: 80, lap: 1, base: 38, family: 'inter', weight: 100, size: 44 }, 1, wall).matchAll(/fill="(#[0-9a-f]{6})"/g)].map(m => m[1]), rest = f.filter(c => c !== wall && !/^#(fff|33302e)/.test(c));
+      if (f.length - rest.length < 1 || rest.length < 2 || rest.some(c => near(c, wall))) pale.push([wall, ...f].join(' ')); }
+    ok(!pale.length, 'and a house of the street has no roof or door in its wall’s own color', pale.slice(0, 3)); }
   // a program's pill: white letters on a color, black on a light one and on a grey of the same lightness
   { group = 'the page: a pill’s letters';
     const L = t.pillLight;
@@ -912,6 +1008,7 @@ function colorCheck(){
 (async () => {
   toolsCheck();
   await backupCheck();
+  try { lateCheck(); } catch (e) { ok(false, 'the stopped backup checks ran to the end', e && e.message); }
   try { pageCheck(); } catch (e) { ok(false, 'the page checks ran to the end', e && e.stack && e.stack.split('\n').slice(0, 3).join(' / ')); }
   try { colorCheck(); } catch (e) { ok(false, 'the color checks ran to the end', e && e.stack && e.stack.split('\n').slice(0, 3).join(' / ')); }
   try { await retryCheck(); } catch (e) { ok(false, 'the retry checks ran to the end', e && e.stack && e.stack.split('\n').slice(0, 3).join(' / ')); }
@@ -1034,6 +1131,13 @@ function colorCheck(){
   ok(row && row.vehicles === 1 && row.total === null, 'search counts current cars only (not the sold one), with no total while prices are hidden', j.results);
   if (ALL) { j = await nobody.call('search?q=*');
   ok(j.ok && j.results.length === 0, 'the list of every garage is for people signed in', j); }
+  // search's total by the garage page's own rule: only where more than half of the current vehicles have a purchase price (the sold one never counts, either way)
+  { await set({ hide_prices: false });
+    const W = [0, 1].map(() => 'v' + crypto.randomBytes(6).toString('hex')), got = [], see = async () => got.push(((await other.call('search?q=towner')).results || []).find(r => r.username === 'towner') || {}); await see();
+    await owner.call('garage', { ops: [{ kind: 'vehicle', id: W[0], fields: { name: '2003 car with no price' } }] }); await see();
+    await owner.call('garage', { ops: [{ kind: 'vehicle', id: W[1], fields: { name: '2004 car with one', price: 1000 } }] }); await see();
+    ok(got[0].vehicles === 1 && got[0].total === 1314500 && got[1].vehicles === 2 && !got[1].total && got[2].vehicles === 3 && got[2].total === 1414500, 'search says a garage’s total only where more than half of its current cars have a purchase price', got);
+    await owner.call('garage', { ops: W.map(id => ({ kind: 'vehicle', id, op: 'del' })) }); await set({ hide_prices: true }); }
   }
 
   group = 'who can change what';
@@ -1524,6 +1628,12 @@ function colorCheck(){
     { const st = async (p, m) => (await fetch(BASE + p, { method: m, redirect: 'manual' })).status;
       const got = []; for (const p of ['/@toddvals', '/plates', '/style', '/admin', '/']) got.push([p, await st(p, 'GET'), await st(p, 'HEAD')]);
       ok(got.every(([, g, h]) => g === h), 'a HEAD to a page answers as a GET does', got); }
+    // the home screen icon at each address phones try, and asked for again by one that has it (a second ask got another picture)
+    { const one = fs.readFileSync(path.join(DIR, 'public/icon-180.png')), got = [];
+      for (const p of ['/apple-touch-icon.png', '/apple-touch-icon.png?v=1', '/apple-touch-icon-precomposed.png', '/apple-touch-icon-180x180.png']) {
+        const a = await fetch(BASE + p), b = Buffer.from(await a.arrayBuffer()), c = await fetch(BASE + p, { headers: { 'if-none-match': a.headers.get('etag') || 'none' } });
+        got.push([p, a.status, b.equals(one) ? 'the icon' : 'another picture', c.status]); }
+      ok(got.every(g => g[1] === 200 && g[2] === 'the icon' && g[3] === 304), 'the home screen icon is one picture, and a phone that has it is told it hasn’t changed', got); }
     // a search engine's line: the home page with a description keeps its own words out of it, and no other page does
     { const words = async p => { const h = await (await fetch(BASE + p)).text(), i = h.indexOf('<div data-nosnippet style="display:contents">'), k = h.indexOf('id="gripLive"'), at = s => h.indexOf(s);
         return i < 0 ? 'none' : i < at('<main id="main">') && at('id="tabs"') > i && at('id="gripHelp"') < k && /^[^<]*<\/div>\s*<\/div>/.test(h.slice(k)) ? 'boxed' : 'wrong'; };
@@ -1699,6 +1809,8 @@ function colorCheck(){
   ok(!asNobody.length, `every admin route (${routes.length}) refuses someone logged out`, asNobody);
   { const us = ((await admin.call('admin')).users || []).map(u => u.username), d = us.indexOf('dude');   // (the admin's row first, then the starting garage where a copy has one, then by joining)
     ok(us[0] === 'tadmin' && (d < 0 || d === 1), 'the people list starts with the admin, then the starting garage', us.slice(0, 4)); }
+  { await admin.call('myinvite', {}); await other.call('myinvite', {}); const us = (await admin.call('admin')).users || [], code = n => !!(us.find(u => u.username === n) || {}).inv_code;   //
+    ok(!code('tadmin') && code('tother'), 'a member’s row in the people list has their invite, the admin’s own row has none', [code('tadmin'), code('tother')]); }
   j = await admin.call('admin/garage', { username: 'tother', ops: [{ kind: 'vehicle', id: 'v' + crypto.randomBytes(6).toString('hex'), fields: { name: '2010 imported', vin: 'TESTVIN000000002', title: 'T2', reg_expires: '2027-01-01', sold_for: 1, sec: 'x' } }] });
   if (j.status !== 404) {   // (a copy with no admin import skips this)
     const g = (await other.call('garage')).vehicles, c = car(g, '2010 imported');
@@ -1766,8 +1878,12 @@ function colorCheck(){
     j = await admin.call('admin/backupkey', {});
     const byKey = async () => (await get(nobody, { authorization: 'Bearer ' + (j.key || '') })).status, k1 = await byKey();
     const pw = (nw, cur) => PX ? { npx: pwX(nw, 'tadmin'), cpx: pwX(cur, 'tadmin'), current: cur } : { password: nw, current: cur };
-    const c1 = await admin.call('profile', pw('admin password 2', 'admin password 1')), k2 = await byKey(), c2 = await admin.call('profile', pw('admin password 1', 'admin password 2'));
-    ok(j.ok && k1 === 200 && c1.ok && k2 === 403 && c2.ok, 'a download key works, and stops working once the admin’s password is changed', { made: j.ok, before: k1, changed: c1.ok, after: k2, back: c2.ok }); }
+    const dot = async () => { const b = (await admin.call('admin')).backup || {}; return [b.late, ((await admin.call('me')).user || {}).waitlist_new || 0]; }, d1 = await dot();   // (admin is opened first, as it puts every other dot out)
+    const c1 = await admin.call('profile', pw('admin password 2', 'admin password 1')), k2 = await byKey(), c2 = await admin.call('profile', pw('admin password 1', 'admin password 2')), d2 = [await dot(), await dot()];
+    ok(j.ok && k1 === 200 && c1.ok && k2 === 403 && c2.ok, 'a download key works, and stops working once the admin’s password is changed', { made: j.ok, before: k1, changed: c1.ok, after: k2, back: c2.ok });
+    // and the admin sees that it has stopped, until a copy is fetched again
+    j = await admin.call('admin/backupkey', {}); const k3 = await byKey(), d3 = await dot();
+    ok(JSON.stringify([d1, d2, k3, d3]) === JSON.stringify([[false, 0], [[true, 1], [true, 1]], 200, [false, 0]]) && !('waitlist_new' in (await other.call('me')).user), 'a new password lights the admin’s dot for the stopped copies, opening admin doesn’t put it out, a copy fetched with a new key does; nobody else is told', [d1, d2, k3, d3]); }
 
   group = 'the sample badge';
   {

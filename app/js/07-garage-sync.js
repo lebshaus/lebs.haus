@@ -120,6 +120,12 @@ const paintTwo = v => { const a = paintTwoName(v && v.paintName); if (!a) return
   const hx = t => hex6(((ptsAll(v.mk || '').find(p => p[0] === t) || EXT_COLORS.find(p => p[0] === t) || [])[1]) || colorWord(t, EXT_COLORS) || ''), k1 = hx(a[0]);
   const own = p1 && p1 !== hex6(colorWord(v.paintName, EXT_COLORS)) ? p1 : '', c1 = k1 || own, c2 = p2 || hx(a[1]) || (k1 && own && own !== k1 ? own : '');
   return c1 && c2 && c1 !== c2 ? [c1, c2] : null; };
+// the colors of an interior's dot, one or two. a split interior, two colors in one name ("black/carmine red", "black & cohiba brown": both ways of writing it): its dot is half and half, left and right, like a two-tone wheel's.
+// each half is looked up by its name (the interior's names, the paint list, then the basic dots). a second color that isn't known leaves the whole dot the first color; a first that isn't known is the saved color
+// (two colors saved with the car come before any name: the first on the left, the second on the right, whatever the name says)
+const intDot = v => { if (v.interior && hex6(v.interior2)) return [v.interior, hex6(v.interior2)]; const mk = v.mk === undefined ? carMake(v.name || '') : v.mk, a = String(v.interiorName || '').split(/\s*[\/&]\s*/); if (a.length !== 2 || !a[0] || !a[1]) return [v.interior || ''];
+  const hx = t => ((intAll(mk || '').find(p => p[0] === t) || ptsAll(mk || '').find(p => p[0] === t) || [...INT_COLORS, ...EXT_COLORS].find(p => p[0] === t) || [])[1]) || colorWord(t, INT_COLORS, EXT_COLORS), k1 = hx(a[0]), c2 = hx(a[1]) || (k1 && hex6(v.interior) && hex6(v.interior) !== hex6(k1) ? v.interior : '');   // (a second half that isn't a known name, "grey/my own color", is the saved hex, the first half its name's color)
+  return [k1 || v.interior || '', c2].filter((c, i) => !i || c); };
 // (`dlr`: a dealer's listing; its pts and cxx pills are here too, in place of the dots, the same as anyone's)
 // (a flagged color has its pill where the dot would be, the dot's own ring on it (css .ptsp), and no dot)
 const paintLine = (v, dlr) => {
@@ -139,17 +145,11 @@ const paintLine = (v, dlr) => {
   const sd = Array.isArray(v.accentDots) && v.accentDots.length > 1 ? v.accentDots : null;
   const str = sd ? `<span class="ptsname"><span class="pdots">${sd.map(c => `<i style="background:${esc(c || '')}"></i>`).join('')}</span><span class="pstr">stripes</span></span>` : v.accent && v.accentName ? one(v.accent, sw ? `<span>${esc(sn)}<span class="pstr"> stripes</span></span>` : esc(v.accentName), ax) : '';
   // (a two-tone cloth, the 911 r's black / gt silver: a 5x5 check of two greys instead of one flat color)
-  // a split interior, two colors in one name ("black/carmine red", "black & cohiba brown": both ways of writing it): its dot is half and half, left and right, like a two-tone wheel's.
-  // each half is looked up by its name (the interior's names, the paint list, then the basic dots). a second color that isn't known leaves the whole dot the first color; a first that isn't known is the saved color
-  // (two colors saved with the car come before any name: the first on the left, the second on the right, whatever the name says)
-  const half = n => { if (v.interior && hex6(v.interior2)) return `linear-gradient(to right, ${v.interior} 50%, ${hex6(v.interior2)} 50%)`; const a = String(n || '').split(/\s*[\/&]\s*/); if (a.length !== 2 || !a[0] || !a[1]) return '';
-    const hx = t => ((intAll(v.mk || '').find(p => p[0] === t) || ptsAll(v.mk || '').find(p => p[0] === t) || [...INT_COLORS, ...EXT_COLORS].find(p => p[0] === t) || [])[1]) || colorWord(t, INT_COLORS, EXT_COLORS), k1 = hx(a[0]), c1 = k1 || v.interior, c2 = hx(a[1]) || (k1 && hex6(v.interior) && hex6(v.interior) !== hex6(k1) ? v.interior : '');   // (a second half that isn't a known name, "grey/my own color", is the saved hex, the first half its name's color)
-    return c2 ? `linear-gradient(to right, ${c1} 50%, ${c2} 50%)` : c1; };
   // (a flagged interior: "cxx" in a pill after its name, the interior's color with black or white words by how light it is, as the exterior's "pts" pill is drawn beside the car's name)
   const ch = cxxHex(v), cl = v.cxx && ch ? pillLight(ch) : true, cx = v.cxx ? `<span class="ptsp cxxp${cl ? '' : ' lt'}" style="background:${esc(ch || 'var(--fill)')};color:${cl ? '#000' : '#fff'}"><b>${esc(v.cxxW || 'cxx')}</b></span>` : '';
   // a motorcycle's interior is its seat: "titan silver with ● yellow seat" ("and" after an accent: "desert blue with ● aura white and ● yellow seat"), never "over"
   const seat = !!v.name && intWord(v.name, v.state, v.plateStyle) === 'seat', sname = v.interiorName && seat && !/\bseats?$/.test(v.interiorName) ? `<span>${esc(v.interiorName)}<span class="pstr"> seat</span></span>` : esc(v.interiorName || '');
-  const int = v.interiorName ? one(v.intPat ? 'repeating-conic-gradient(#595959 0 25%, #ebebeb 0 50%) 0 0/40% 40%' : half(v.interiorName) || v.interior, sname, cx) : '';
+  const int = v.interiorName ? one(v.intPat ? 'repeating-conic-gradient(#595959 0 25%, #ebebeb 0 50%) 0 0/40% 40%' : (d => d[1] ? `linear-gradient(to right, ${d[0]} 50%, ${d[1]} 50%)` : d[0])(intDot(v)), sname, cx) : '';
   // (an accent that shows only where it fits, v.accFit: "with" and the accent marked, fitPaint takes them off a line they would wrap)
   // (every accent after a paint is marked: a card's one line under its name gives it up before it cuts its paint, see fitPaint. .pfit is still only the ones shown only where they fit)
   const ac = !!str && !!ext, af = !!v.accFit && ac, stA = ac ? str.replace('class="ptsname', 'class="ptsname pacc') : str;

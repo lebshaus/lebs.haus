@@ -11,7 +11,7 @@ const vedCard = () => VED && view === 'garage' ? [...main.querySelectorAll('.vli
 function vedRoom(card){   // how tall the editor is for the card to reach down to its place over the tab bar
   const first = main.querySelector('.vlist .card.veh'), sum = main.querySelector('.gbar .gsum') || main.querySelector('.gbar'), nav = document.querySelector('nav'); if (!first || !sum || !nav) return 0;
   const top = main.querySelector('.vlist .card.veh, .addwrap') || first;   // (the gap is the one under the "N vehicles" line, to whatever comes first: a garage with only sold cars has the add vehicle card there, and "sold" over its list)
-  const ty = VED && VED.ty && top.dataset && top.dataset.id === VED.id ? VED.ty : 0;   // (the edited card itself first, moved by vedTy: its place, not where it's drawn)
+  const ty = (VED && VED.ty && top.dataset && top.dataset.id === VED.id ? VED.ty : 0) + sortRoom();   // (the edited card itself first, moved by vedTy: its place, not where it's drawn. and a sort row still folding away: its place once it's gone)
   const gap = top.getBoundingClientRect().top - ty - sum.getBoundingClientRect().bottom, y0 = top.getBoundingClientRect().top - ty + scrollY;   // (the first card's place on the screen with the page at its top: the edited card is brought there. a garage of only sold cars: the add vehicle card's place, so a sold car being edited goes up over it and "sold", with all the room any car has)
   const nt = nav.hidden || !nav.getBoundingClientRect().height ? innerHeight : nav.getBoundingClientRect().top;
   const det = card.querySelector('.vdet'), dh = det ? det.getBoundingClientRect().height : 0;   // (the details as they are right now: the room is worked out for them folded away)
@@ -147,7 +147,8 @@ function vedOpen(v, auto, from, up){   // (from: the add card's place, when the 
   // (grown from the add card: the editor starts at the height that makes the card as tall as the add card was, and is there at once rather than fading in)
   const h0 = from && !still ? Math.max(0, from.height - (card.getBoundingClientRect().height - node.getBoundingClientRect().height)) : 0;
   // (where the first slot is, in the page: the card goes there; a car just added is drawn first already, and a card grown from the add card stays where it is)
-  const slot = main.querySelector('.vlist .card.veh, .addwrap'), sy0 = scrollY, shift = !from && slot ? slot.getBoundingClientRect().top - card.getBoundingClientRect().top : 0;
+  const slot = main.querySelector('.vlist .card.veh, .addwrap'), sy0 = scrollY, shift = !from && slot ? slot.getBoundingClientRect().top - card.getBoundingClientRect().top : 0, back = Math.max(0, sy0 - sortRoom());   // (back: where the page goes back to on closing, the sort row gone by then)
+  sortShut();
   // (on a phone the add card can be up in the header's place (the keyboard, or its picker): the new car's card is drawn where the add card was and grows
   // there, as on a computer, then goes down to the first slot (.45s ease, vedSlide) as the username and the "N vehicles" line fade back; kbfade is set again as it goes, the
   // add card's own reset having taken it away)
@@ -163,8 +164,8 @@ function vedOpen(v, auto, from, up){   // (from: the add card's place, when the 
       if (Math.abs(VED.ty - base) > .5) vedSlide(VED.ty, base, 0, () => { if (!VED) return; VED.ty = base; const c = vedCard(); if (c) vedTy(c); land(); }); else land(); }, true); return; }
   if (up > .5) { main.classList.remove('kbup', 'kbfade'); }
   if (Math.abs(shift) < .5 && sy0 < .5) { if (still) land(); else { const hd = vedCross(card); vedRun(h0 + hd + vedLap(), vedRoom(card), true, land, !!from); } return; }
-  if (still) { VED.ty = shift; VED.sy0 = sy0; scrollTo(0, 0); vedTy(card); land(); return; }
-  VED.moving = true; VED.sy0 = sy0; vedSlide(0, shift, sy0, () => { if (!VED || VED.closing) return; const c = vedCard() || card, hd = vedCross(c); vedRun(h0 + hd + vedLap(), vedRoom(c), true, land, !!from); });
+  if (still) { VED.ty = shift; VED.sy0 = back; scrollTo(0, 0); vedTy(card); land(); return; }
+  VED.moving = true; VED.sy0 = back; vedSlide(0, shift, sy0, () => { if (!VED || VED.closing) return; const c = vedCard() || card, hd = vedCross(c); vedRun(h0 + hd + vedLap(), vedRoom(c), true, land, !!from); });
 }
 function vedClose(){   // the editor folds away to nothing and the row comes back up under the card's own lines; "done" fades out with it, then "edit vehicle" fades in
   if (!VED || VED.closing) return; VED.closing = true; dClose(); clearTimeout(VED.panTo); (VED.pan || []).forEach(a => { try { a.finish(); } catch (e) {} });   // (a top still changing height: there at once, the fold is measured from it)
@@ -279,7 +280,7 @@ function vedCardOnly(id){
   const old = main.querySelector(`.vlist .card.veh[data-id="${CSS.escape(id)}"]`), v = findVeh(id); if (!old || !v || !vedOrderSame()) return null;
   const t = document.createElement('template'); t.innerHTML = vedCardHTML(v); const nc = t.content.querySelector('.card.veh'); if (!nc) return null;
   old.replaceWith(nc); specFitCards(nc); requestAnimationFrame(() => specFitCards(nc)); fitPlates(nc);
-  { const sum = main.querySelector('.gbar .gsum'), act = (myVehicles() || []).filter(x => !x.sold), tot = act.reduce((t, x) => t + x.total, 0); if (sum) sum.innerHTML = vehCount(ME.username, act.length) + (tot && ME.kind !== 'dealer' ? ' · ' + fmtP(tot) + ' all in' : ''); }   // (the line over the cards, as the garage draws it)
+  gSumNow();
   return nc;
 }
 const vedTop = nc => [...nc.children].filter(e => !e.matches('.vbody')).map(e => e.outerHTML).join('');
@@ -301,8 +302,7 @@ function vedPatch(){
   [...body.children].forEach(e => { if (e !== VED.node && e !== acts) e.remove(); });
   [...nb.children].forEach(e => { if (!e.matches('.vacts:last-child')) VED.node.before(e); }); vedDet(card);
   const top = vedTop(nc), same = top === VED.topHTML; VED.topHTML = top;
-  // (and the line over the cards, "N vehicles · $ all in", as the garage draws it)
-  { const sum = main.querySelector('.gbar .gsum'), act = (myVehicles() || []).filter(x => !x.sold), tot = act.reduce((t, x) => t + x.total, 0); if (sum) sum.innerHTML = vehCount(ME.username, act.length) + (tot && ME.kind !== 'dealer' ? ' · ' + fmtP(tot) + ' all in' : ''); }
+  gSumNow();
   if (!same) { [...card.children].forEach(e => { if (e !== body) e.remove(); }); [...nc.children].forEach(e => { if (e !== nb) body.before(e); }); fitPlates(card); }
   const hd = card.querySelector(':scope > .vhead'), h1 = hd ? hd.getBoundingClientRect().height : 0, n1 = vedRoom(card), a1 = mt(acts); VED.node.style.height = n1 + 'px';
   if (!still && hd) { const o = {duration: VEH_MS, easing: VEH_EASE}, pan = VED.pan = [];

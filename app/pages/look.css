@@ -12,4 +12,5 @@ html.ni body{letter-spacing:-.011em}   /* (inter's own tracking for 16px text, a
 html.csq .card,html.csq code{border-radius:0}   /* (the admin's square corners: the cards and the code words, as the app's boxes) */
 @supports (corner-shape: squircle){ .card,code{corner-shape:squircle} html.cg1 .card,html.cg1 code{corner-shape:round} }   /* (and the app's own curve on them, g2, unless the admin picked g1) */
 body{margin-left:calc(100vw - 100%)}   /* (a computer's scrollbar takes its width off the right: the page is moved back to the window's middle, as the app's is, so the column doesn't step sideways between the two) */
+@media (hover: hover) and (pointer: fine){ html{scrollbar-color:color-mix(in srgb, var(--muted) 45%, transparent) var(--bg)} body{scrollbar-color:auto} }   /* (and its strip is the page's own color, as the app's) */
 .by{margin:28px 0 0;text-align:center;font-size:13px;font-weight:300;color:color-mix(in srgb,var(--muted) 28%,var(--bg))}   /* (a written page's last line, as the style page's: 28px under what is over it, the landing's fine print's size and barely-there color, at the quiet weight) */
